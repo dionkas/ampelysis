@@ -1,0 +1,368 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --vine: #3a6647;
+  --vine-dark: #1b2f24;
+  --vine-light: #e8f2ec;
+  --sun: #d4a017;
+  --sun-light: #fdf6e3;
+}
+
+/* --------------------------------------------------------------------------
+   Base
+-------------------------------------------------------------------------- */
+body {
+  @apply min-h-screen bg-slate-100 text-slate-900 antialiased;
+}
+
+/* --------------------------------------------------------------------------
+   App shell — sidebar + main
+-------------------------------------------------------------------------- */
+.app-layout {
+  @apply flex h-screen overflow-hidden;
+}
+
+/* --------------------------------------------------------------------------
+   Sidebar
+-------------------------------------------------------------------------- */
+.sidebar {
+  @apply flex w-56 flex-shrink-0 flex-col overflow-y-auto bg-[#1b2f24] text-white;
+}
+
+.sidebar-logo {
+  @apply flex items-center gap-2.5 border-b border-white/10 px-5 py-4;
+}
+
+.sidebar-logo-icon {
+  @apply flex h-8 w-8 items-center justify-center rounded-lg bg-[#3a6647] text-base;
+}
+
+.sidebar-logo-text {
+  @apply text-sm font-bold tracking-tight text-white;
+}
+
+.sidebar-logo-sub {
+  @apply text-[10px] font-normal text-white/50;
+}
+
+.sidebar-section {
+  @apply px-3 py-3;
+}
+
+.sidebar-section-label {
+  @apply mb-1 px-2 text-[9px] font-bold uppercase tracking-[0.15em] text-white/[0.35];
+}
+
+.nav-item {
+  @apply flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-all duration-100;
+}
+
+.nav-item-active {
+  @apply bg-white/[0.12] text-white shadow-sm;
+}
+
+.nav-item-inactive {
+  @apply text-white/[0.55] hover:bg-white/[0.06] hover:text-white/90;
+}
+
+.nav-item-icon {
+  @apply flex h-5 w-5 flex-shrink-0 items-center justify-center text-[15px];
+}
+
+.sidebar-footer {
+  @apply mt-auto border-t border-white/10 p-3;
+}
+
+.status-dot {
+  @apply inline-block h-1.5 w-1.5 rounded-full;
+}
+
+/* --------------------------------------------------------------------------
+   Topbar
+-------------------------------------------------------------------------- */
+.topbar {
+  @apply flex h-14 flex-shrink-0 items-center gap-4 border-b border-slate-200 bg-white px-6;
+}
+
+.topbar-title {
+  @apply text-sm font-semibold text-slate-800;
+}
+
+.topbar-sub {
+  @apply text-xs text-slate-500;
+}
+
+/* --------------------------------------------------------------------------
+   Main content
+-------------------------------------------------------------------------- */
+.main-content {
+  @apply flex flex-1 flex-col overflow-hidden;
+}
+
+.content-scroll {
+  @apply flex-1 overflow-y-auto p-6;
+}
+
+/* --------------------------------------------------------------------------
+   Cards
+-------------------------------------------------------------------------- */
+.card {
+  @apply rounded-2xl border border-slate-200 bg-white shadow-sm;
+}
+
+.card-header {
+  @apply flex items-center justify-between border-b border-slate-100 px-5 py-3.5;
+}
+
+.card-title {
+  @apply text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500;
+}
+
+.card-body {
+  @apply p-5;
+}
+
+/* --------------------------------------------------------------------------
+   Metric cards
+-------------------------------------------------------------------------- */
+.metric-card {
+  @apply rounded-xl border border-slate-200 bg-white p-4 shadow-sm;
+}
+
+.metric-label {
+  @apply text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400;
+}
+
+.metric-value {
+  @apply mt-1.5 text-2xl font-bold tracking-tight text-slate-900;
+}
+
+.metric-sub {
+  @apply mt-1 text-xs text-slate-500;
+}
+
+/* --------------------------------------------------------------------------
+   Risk badges
+-------------------------------------------------------------------------- */
+.badge {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}
+
+.badge-high {
+  @apply bg-red-100 text-red-700;
+}
+
+.badge-moderate {
+  @apply bg-amber-100 text-amber-700;
+}
+
+.badge-low {
+  @apply bg-emerald-100 text-emerald-700;
+}
+
+.badge-stable {
+  @apply bg-sky-100 text-sky-700;
+}
+
+.badge-increase {
+  @apply bg-orange-100 text-orange-700;
+}
+
+.badge-decrease {
+  @apply bg-blue-100 text-blue-700;
+}
+
+.badge-riper {
+  @apply bg-purple-100 text-purple-700;
+}
+
+.badge-leaner {
+  @apply bg-cyan-100 text-cyan-700;
+}
+
+.badge-balanced {
+  @apply bg-teal-100 text-teal-700;
+}
+
+.badge-neutral {
+  @apply bg-slate-100 text-slate-600;
+}
+
+/* --------------------------------------------------------------------------
+   Source mode pills
+-------------------------------------------------------------------------- */
+.mode-live {
+  @apply rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700;
+}
+
+.mode-simulated {
+  @apply rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700;
+}
+
+.mode-fallback {
+  @apply rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700;
+}
+
+/* --------------------------------------------------------------------------
+   Form controls
+-------------------------------------------------------------------------- */
+.field-label {
+  @apply mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500;
+}
+
+.field-input {
+  @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm transition
+         focus:border-[#3a6647] focus:outline-none focus:ring-2 focus:ring-[#3a6647]/20;
+}
+
+.field-input::placeholder {
+  @apply text-slate-400;
+}
+
+/* --------------------------------------------------------------------------
+   Buttons
+-------------------------------------------------------------------------- */
+.btn {
+  @apply inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.btn-primary {
+  @apply btn bg-[#3a6647] text-white hover:bg-[#2d5238] shadow-sm;
+}
+
+.btn-secondary {
+  @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-sm;
+}
+
+.btn-accent {
+  @apply btn bg-[#d4a017] text-white hover:bg-[#b8891a] shadow-sm;
+}
+
+.btn-ghost {
+  @apply btn text-slate-600 hover:bg-slate-100;
+}
+
+.btn-sm {
+  @apply px-3 py-1.5 text-xs;
+}
+
+/* --------------------------------------------------------------------------
+   Tab navigation (within views)
+-------------------------------------------------------------------------- */
+.tab-bar {
+  @apply flex gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1;
+}
+
+.tab {
+  @apply rounded-lg px-3 py-1.5 text-xs font-semibold transition;
+}
+
+.tab-active {
+  @apply bg-white text-slate-900 shadow-sm;
+}
+
+.tab-inactive {
+  @apply text-slate-500 hover:text-slate-700;
+}
+
+/* --------------------------------------------------------------------------
+   Map shell
+-------------------------------------------------------------------------- */
+.map-shell {
+  @apply relative h-[420px] overflow-hidden rounded-xl border border-slate-200 shadow-sm;
+}
+
+.map-hint {
+  @apply pointer-events-none absolute left-3 top-3 rounded-lg border border-slate-200 bg-white/95 px-3 py-1.5 text-xs text-slate-600 shadow-sm;
+}
+
+.map-legend {
+  @apply pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-[11px] text-slate-600 shadow-sm;
+}
+
+/* --------------------------------------------------------------------------
+   Progress / fill bars
+-------------------------------------------------------------------------- */
+.progress-track {
+  @apply h-1.5 overflow-hidden rounded-full bg-slate-100;
+}
+
+.progress-fill-green {
+  @apply h-full rounded-full bg-[#3a6647] transition-all duration-500;
+}
+
+.progress-fill-amber {
+  @apply h-full rounded-full bg-amber-500 transition-all duration-500;
+}
+
+.progress-fill-red {
+  @apply h-full rounded-full bg-red-500 transition-all duration-500;
+}
+
+/* --------------------------------------------------------------------------
+   Chat
+-------------------------------------------------------------------------- */
+.chat-scroll {
+  @apply max-h-72 space-y-3 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3;
+}
+
+.chat-bubble-user {
+  @apply ml-auto max-w-[80%] rounded-2xl rounded-br-sm bg-[#3a6647] px-4 py-2.5 text-sm text-white;
+}
+
+.chat-bubble-agent {
+  @apply mr-auto max-w-[85%] rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800;
+}
+
+.chat-meta-pill {
+  @apply mt-1.5 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-500;
+}
+
+/* --------------------------------------------------------------------------
+   Misc utility
+-------------------------------------------------------------------------- */
+.divider {
+  @apply my-4 border-t border-slate-100;
+}
+
+.section-empty {
+  @apply flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 py-12 text-center;
+}
+
+.section-empty-icon {
+  @apply text-3xl text-slate-300;
+}
+
+.section-empty-text {
+  @apply text-sm text-slate-400;
+}
+
+.data-row {
+  @apply flex items-center justify-between border-b border-slate-50 py-2 text-sm last:border-0;
+}
+
+.data-row-label {
+  @apply text-slate-500;
+}
+
+.data-row-value {
+  @apply font-semibold text-slate-800;
+}
+
+.alert-error {
+  @apply rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700;
+}
+
+.json-viewer {
+  @apply rounded-xl border border-slate-200 bg-slate-950 p-4 text-xs text-slate-300 overflow-x-auto;
+}
+
+/* --------------------------------------------------------------------------
+   Status indicators in sidebar footer
+-------------------------------------------------------------------------- */
+.sys-status-row {
+  @apply flex items-center justify-between text-[11px];
+}

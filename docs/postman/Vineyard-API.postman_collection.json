@@ -1,0 +1,226 @@
+{
+  "info": {
+    "_postman_id": "bba29e29-b0a8-4d66-b300-ef8f8ac1ce6d",
+    "name": "Vineyard Region Intelligence API",
+    "description": "Collection for region creation, analysis jobs, and backtests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000" },
+    { "key": "regionId", "value": "" },
+    { "key": "analysisJobId", "value": "" },
+    { "key": "backtestJobId", "value": "" },
+    { "key": "startDate", "value": "2025-04-01" },
+    { "key": "endDate", "value": "2025-09-30" },
+    { "key": "baselineSeason", "value": "2025" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
+        }
+      }
+    },
+    {
+      "name": "System Status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/system-status",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "system-status"]
+        }
+      }
+    },
+    {
+      "name": "Regions",
+      "item": [
+        {
+          "name": "List Regions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/regions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "regions"]
+            }
+          }
+        },
+        {
+          "name": "Create Region",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) { pm.collectionVariables.set('regionId', json.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nemea Demo Block\",\n  \"polygon\": [\n    [22.649, 37.796],\n    [22.653, 37.796],\n    [22.653, 37.799],\n    [22.649, 37.799],\n    [22.649, 37.796]\n  ],\n  \"metadata\": {\n    \"cultivar\": \"Agiorgitiko\",\n    \"irrigation\": \"drip\",\n    \"notes\": \"Postman seeded region\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/regions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "regions"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Analysis Jobs",
+      "item": [
+        {
+          "name": "Create Analysis Job",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) { pm.collectionVariables.set('analysisJobId', json.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region_id\": \"{{regionId}}\",\n  \"start_date\": \"{{startDate}}\",\n  \"end_date\": \"{{endDate}}\",\n  \"options\": {}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analysis-jobs",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analysis-jobs"]
+            }
+          }
+        },
+        {
+          "name": "Get Analysis Job",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analysis-jobs/{{analysisJobId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analysis-jobs", "{{analysisJobId}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Analysis Results",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analysis-jobs/{{analysisJobId}}/results",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analysis-jobs", "{{analysisJobId}}", "results"]
+            }
+          }
+        },
+        {
+          "name": "Agent Chat (Grounded)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Which zones look most likely vineyard and why?\",\n  \"history\": [\n    {\"role\": \"user\", \"content\": \"Give me a short summary first.\"}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analysis-jobs/{{analysisJobId}}/agent-chat",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "analysis-jobs", "{{analysisJobId}}", "agent-chat"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Backtests",
+      "item": [
+        {
+          "name": "Create Backtest",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.id) { pm.collectionVariables.set('backtestJobId', json.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"region_id\": \"{{regionId}}\",\n  \"baseline_season\": {{baselineSeason}},\n  \"options\": {}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/backtests",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "backtests"]
+            }
+          }
+        },
+        {
+          "name": "Get Backtest Job",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/backtests/{{backtestJobId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "backtests", "{{backtestJobId}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Backtest Results",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/backtests/{{backtestJobId}}/results",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "backtests", "{{backtestJobId}}", "results"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

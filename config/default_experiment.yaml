@@ -1,0 +1,23 @@
+experiment:
+  name: mediterranean-season-forecast
+  region_scope: mediterranean
+  season_window:
+    start_date: 2025-04-01
+    end_date: 2025-09-30
+  backtest_years: [2022, 2023, 2024]
+  constraints:
+    min_area_ha: 1.0
+    max_area_ha: 3000.0
+
+processing:
+  sentinel2:
+    cloud_max_pct: 25
+
+llm:
+  model: gpt-4o-mini
+  temperature: 0.1
+  max_output_tokens: 1200
+
+outputs:
+  persist_artifacts: true
+  include_debug_payload: true
