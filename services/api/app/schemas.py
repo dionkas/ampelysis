@@ -49,6 +49,19 @@ class JobStatusResponse(BaseModel):
     updated_at: str
 
 
+class AnalysisJobSummary(BaseModel):
+    id: str
+    region_id: str
+    region_name: str | None = None
+    status: str
+    progress: float
+    error: str | None = None
+    start_date: str
+    end_date: str
+    created_at: str
+    updated_at: str
+
+
 class AnalysisResultEnvelope(BaseModel):
     job: JobStatusResponse
     result: dict[str, Any]

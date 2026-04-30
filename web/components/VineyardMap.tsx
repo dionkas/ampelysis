@@ -104,7 +104,7 @@ function gibsTileUrl(date: string, mode: TimelineMode): string {
     mode === "vegetation"
       ? "MODIS_Terra_CorrectedReflectance_Bands721"   // false-colour: vegetation shows red
       : "MODIS_Terra_CorrectedReflectance_TrueColor"; // natural colour
-  return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible/{z}/{y}/{x}.jpg`;
+  return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
 }
 
 export default function VineyardMap({

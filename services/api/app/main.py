@@ -18,12 +18,14 @@ from .repository import (
     get_analysis_job,
     get_backtest_job,
     get_region,
+    list_analysis_jobs,
     list_regions,
 )
 from .schemas import (
     AnalysisAgentChatRequest,
     AnalysisAgentChatResponse,
     AnalysisJobCreateRequest,
+    AnalysisJobSummary,
     AnalysisResultEnvelope,
     BacktestCreateRequest,
     BacktestJobStatusResponse,
@@ -122,6 +124,11 @@ def create_analysis_job_endpoint(request: Request, payload: AnalysisJobCreateReq
     submit_analysis_job(job["id"])
     logger.info("Analysis job %s submitted for region %s", job["id"], payload.region_id)
     return JobStatusResponse.model_validate(job)
+
+
+@app.get("/api/v1/analysis-jobs", response_model=list[AnalysisJobSummary])
+def list_analysis_jobs_endpoint() -> list[AnalysisJobSummary]:
+    return [AnalysisJobSummary.model_validate(j) for j in list_analysis_jobs()]
 
 
 @app.get("/api/v1/analysis-jobs/{job_id}", response_model=JobStatusResponse)

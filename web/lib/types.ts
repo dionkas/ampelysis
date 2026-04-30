@@ -27,6 +27,19 @@ export interface JobStatus {
   updated_at: string;
 }
 
+export interface AnalysisJobSummary {
+  id: string;
+  region_id: string;
+  region_name: string | null;
+  status: "queued" | "running" | "completed" | "failed";
+  progress: number;
+  error?: string | null;
+  start_date: string;
+  end_date: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface BacktestJobStatus extends JobStatus {
   baseline_season: number;
 }

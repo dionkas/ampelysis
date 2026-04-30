@@ -74,6 +74,39 @@ def get_region(region_id: str) -> dict | None:
     }
 
 
+def list_analysis_jobs() -> list[dict]:
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT aj.id, aj.region_id, aj.status, aj.progress, aj.error,
+                   aj.start_date, aj.end_date, aj.created_at, aj.updated_at,
+                   r.name AS region_name
+            FROM analysis_jobs aj
+            LEFT JOIN regions r ON r.id = aj.region_id
+            ORDER BY aj.created_at DESC
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return [
+        {
+            "id": row["id"],
+            "region_id": row["region_id"],
+            "region_name": row["region_name"],
+            "status": row["status"],
+            "progress": row["progress"],
+            "error": row["error"],
+            "start_date": row["start_date"],
+            "end_date": row["end_date"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+        for row in rows
+    ]
+
+
 def create_analysis_job(
     region_id: str,
     start_date: str,

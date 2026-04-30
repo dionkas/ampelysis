@@ -15,11 +15,13 @@ import {
   getBacktestJob,
   getBacktestResult,
   getSystemStatus,
+  listAnalysisJobs,
   listRegions,
 } from "@/lib/api";
 import { PRESET_REGIONS } from "@/lib/presets";
 import type {
   AnalysisAgentChatTurn,
+  AnalysisJobSummary,
   AnalysisResultEnvelope,
   BacktestJobStatus,
   BacktestResultEnvelope,
@@ -38,7 +40,7 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type View = "overview" | "map" | "analysis" | "backtest" | "agent" | "inspector" | "docs" | "setup" | "keys" | "glossary";
+type View = "overview" | "map" | "analysis" | "history" | "backtest" | "agent" | "inspector" | "docs" | "setup" | "keys" | "glossary";
 
 interface AgentMessage {
   role: "user" | "assistant";
@@ -182,6 +184,7 @@ const NAV_WORKSPACE: { id: View; icon: string; label: string }[] = [
   { id: "overview",   icon: "⬡", label: "Overview"     },
   { id: "map",        icon: "◎", label: "Map & Region"  },
   { id: "analysis",   icon: "◈", label: "Analysis"      },
+  { id: "history",    icon: "◷", label: "History"       },
   { id: "backtest",   icon: "◷", label: "Backtest"      },
   { id: "agent",      icon: "◉", label: "AI Agent"      },
   { id: "inspector",  icon: "◫", label: "Inspector"     },
@@ -406,6 +409,7 @@ function Topbar({
     overview:  "Overview",
     map:       "Map & Region",
     analysis:  "Analysis",
+    history:   "History",
     backtest:  "Backtest",
     agent:     "AI Agent",
     inspector: "Data Inspector",
@@ -1108,16 +1112,17 @@ function AnalysisView({
                 <p className="card-title">Viticultural Indicators</p>
               </div>
               <div className="card-body grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {[
-                  ["Ripening Pace",    analysis.indicators.ripening_pace_shift  ],
-                  ["Acidity Pressure", analysis.indicators.acidity_pressure      ],
-                  ["Phenolic Risk",    analysis.indicators.phenolic_maturity_risk],
-                  ["Disease Pressure", analysis.indicators.disease_pressure_proxy],
-                  ["Style Drift",      analysis.indicators.style_drift_direction ],
-                ].map(([label, val]) => (
+                {([
+                  ["Ripening Pace",    analysis.indicators.ripening_pace_shift,   "Grape maturation speed based on thermal accumulation (GDD) and average temperature, penalised by shadow stress."],
+                  ["Acidity Pressure", analysis.indicators.acidity_pressure,      "Risk of losing natural acidity. Heat degrades malic acid; cool nights (high diurnal range) partially compensate."],
+                  ["Phenolic Risk",    analysis.indicators.phenolic_maturity_risk, "Risk of uneven tannin and colour development. Driven by canopy stress (NDRE), heat stress days, and shadow stress."],
+                  ["Disease Pressure", analysis.indicators.disease_pressure_proxy, "Fungal disease risk driven by consecutive humid days (RH ≥ 70%), total precipitation, and canopy moisture (NDMI)."],
+                  ["Style Drift",      analysis.indicators.style_drift_direction,  "Vintage character shift. Higher GDD and temperature push toward riper, fuller wines; cooler seasons trend leaner."],
+                ] as [string, string, string][]).map(([label, val, desc]) => (
                   <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-                    <div className="mt-2">{riskBadge(val as string)}</div>
+                    <div className="mt-2">{riskBadge(val)}</div>
+                    <p className="mt-1.5 text-[10px] leading-snug text-slate-400">{desc}</p>
                   </div>
                 ))}
               </div>
@@ -1181,6 +1186,81 @@ function AnalysisView({
               {analysis.advisory_disclaimer}
             </p>
           </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── History View ────────────────────────────────────────────────────────────
+
+function HistoryView({
+  onLoad,
+}: {
+  onLoad: (jobId: string) => void;
+}) {
+  const [jobs, setJobs] = useState<AnalysisJobSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setLoading(true);
+    listAnalysisJobs()
+      .then(setJobs)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const statusIcon = (s: string) =>
+    s === "completed" ? "✓" : s === "failed" ? "✗" : s === "running" ? "⟳" : "·";
+  const statusColor = (s: string) =>
+    s === "completed" ? "text-emerald-600" : s === "failed" ? "text-red-500" : s === "running" ? "text-amber-500" : "text-slate-400";
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <p className="card-title">Analysis History</p>
+      </div>
+      <div className="card-body">
+        {loading ? (
+          <p className="text-sm text-slate-400">Loading…</p>
+        ) : jobs.length === 0 ? (
+          <p className="text-sm text-slate-400">No analyses yet. Run one from the Analysis tab.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-slate-100 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <th className="pb-2 pr-3">Status</th>
+                  <th className="pb-2 pr-3">Region</th>
+                  <th className="pb-2 pr-3">Season</th>
+                  <th className="pb-2 pr-3">Created</th>
+                  <th className="pb-2"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {jobs.map((job) => (
+                  <tr key={job.id} className="border-b border-slate-50 hover:bg-slate-50">
+                    <td className={`py-2 pr-3 font-semibold ${statusColor(job.status)}`}>
+                      {statusIcon(job.status)} {job.status}
+                    </td>
+                    <td className="py-2 pr-3 text-slate-700">{job.region_name ?? job.region_id}</td>
+                    <td className="py-2 pr-3 text-slate-500">{job.start_date} → {job.end_date}</td>
+                    <td className="py-2 pr-3 text-slate-400">{new Date(job.created_at).toLocaleDateString()}</td>
+                    <td className="py-2">
+                      {job.status === "completed" && (
+                        <button
+                          className="rounded-lg bg-[#3a6647] px-3 py-1 text-[10px] font-semibold text-white hover:bg-[#2e5239]"
+                          onClick={() => onLoad(job.id)}
+                        >
+                          Load
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
@@ -2326,7 +2406,8 @@ export default function HomePage() {
   const analysis = analysisResult?.result ?? null;
   const backtest = backtestResult?.result ?? null;
   const inferredZones = analysis?.vineyard_zones ?? [];
-  const regionName = selectedRegion?.name ?? selectedPreset.name;
+  const analysisRegionName = analysis ? regions.find((r) => r.id === analysis.region_id)?.name : null;
+  const regionName = analysisRegionName ?? selectedRegion?.name ?? selectedPreset.name;
 
   // ── Bootstrap ──────────────────────────────────────────────────────────────
 
@@ -2486,6 +2567,21 @@ export default function HomePage() {
     }
   }
 
+  async function loadHistoricJob(jobId: string) {
+    setError(null);
+    try {
+      const result = await getAnalysisResult(jobId);
+      setAnalysisJob(result.job);
+      setAnalysisResult(result);
+      const region = regions.find((r) => r.id === result.job.region_id);
+      if (region) {
+        setSelectedRegionId(region.id);
+        setPolygon(region.polygon);
+      }
+      setView("analysis");
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : String(e)); }
+  }
+
   function exportJSON() {
     if (!analysis) return;
     const blob = new Blob([JSON.stringify(analysis, null, 2)], { type: "application/json" });
@@ -2542,6 +2638,10 @@ export default function HomePage() {
               analysisJob={analysisJob} analysis={analysis} error={error}
               onLaunch={launchAnalysis}
             />
+          )}
+
+          {view === "history" && (
+            <HistoryView onLoad={loadHistoricJob} />
           )}
 
           {view === "backtest" && (

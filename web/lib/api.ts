@@ -1,6 +1,7 @@
 import type {
   AnalysisAgentChatResponse,
   AnalysisAgentChatTurn,
+  AnalysisJobSummary,
   AnalysisResultEnvelope,
   BacktestJobStatus,
   BacktestResultEnvelope,
@@ -119,4 +120,8 @@ export async function getBacktestResult(jobId: string): Promise<BacktestResultEn
 
 export async function getAnalysisTimeline(jobId: string): Promise<TimelineSnapshot[]> {
   return call<TimelineSnapshot[]>(`/api/v1/analysis-jobs/${jobId}/timeline`);
+}
+
+export async function listAnalysisJobs(): Promise<AnalysisJobSummary[]> {
+  return call<AnalysisJobSummary[]>("/api/v1/analysis-jobs");
 }
