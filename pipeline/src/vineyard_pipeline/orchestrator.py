@@ -40,6 +40,7 @@ def run_region_analysis(
     openai_key_override = byok.get("openai_key") or None
     ollama_url_override = byok.get("ollama_url") or None
     ollama_model_override = byok.get("ollama_model") or None
+    provider_override = byok.get("provider") or None
 
     features = build_features(
         region=region,
@@ -60,15 +61,17 @@ def run_region_analysis(
         openai_key_override=openai_key_override,
         ollama_url_override=ollama_url_override,
         ollama_model_override=ollama_model_override,
+        provider_override=provider_override,
     )
 
-    forecast_profile, llm_caveats, _llm_used = generate_forecast_profile(
+    forecast_profile, llm_caveats, _llm_used, forecast_provider = generate_forecast_profile(
         indicators,
         features,
         model=config.llm.model,
         openai_key_override=openai_key_override,
         ollama_url_override=ollama_url_override,
         ollama_model_override=ollama_model_override,
+        provider_override=provider_override,
     )
 
     caveats = list(dict.fromkeys([*data_quality.caveats, *llm_caveats, *zone_caveats]))
@@ -85,6 +88,7 @@ def run_region_analysis(
         features=features,
         vineyard_zones=vineyard_zones,
         data_sources=providers.source_summary(),
+        forecast_provider=forecast_provider,
         advisory_disclaimer=DISCLAIMER,
     )
 

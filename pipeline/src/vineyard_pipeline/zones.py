@@ -147,6 +147,7 @@ def infer_vineyard_zones(
     openai_key_override: str | None = None,
     ollama_url_override: str | None = None,
     ollama_model_override: str | None = None,
+    provider_override: str | None = None,
 ) -> tuple[list[VineyardZone], list[str]]:
     zone_polygons = _grid_zones(region.polygon, rows=3, cols=3, max_zones=7)
     if not zone_polygons:
@@ -188,6 +189,7 @@ def infer_vineyard_zones(
         openai_key_override=openai_key_override,
         ollama_url_override=ollama_url_override,
         ollama_model_override=ollama_model_override,
+        provider_override=provider_override,
     )
 
     zones: list[VineyardZone] = []

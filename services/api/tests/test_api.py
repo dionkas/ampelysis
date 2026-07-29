@@ -21,7 +21,9 @@ def _sample_polygon() -> list[list[float]]:
 
 
 def _wait_for_job(client: TestClient, url: str) -> dict:
-    for _ in range(40):
+    # Generous headroom: conftest pins providers offline, so a run is normally
+    # sub-second, but CI machines under load are slower than laptops.
+    for _ in range(150):
         resp = client.get(url)
         assert resp.status_code == 200
         payload = resp.json()

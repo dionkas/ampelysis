@@ -223,7 +223,10 @@ def generate_forecast_profile(
     openai_key_override: str | None = None,
     ollama_url_override: str | None = None,
     ollama_model_override: str | None = None,
-) -> tuple[ForecastProfile, list[str], bool]: ...
+) -> tuple[ForecastProfile, list[str], bool, str]: ...
+    # 4th element is the provider marker: 'local:<model>', 'openai:<model>'
+    # or 'fallback'. Surfaced on AnalysisResult.forecast_provider so the UI can
+    # state which model wrote a narrative.
 
 def classify_vineyard_zones(
     zones: list[dict],
@@ -314,12 +317,14 @@ These caveats are merged by orchestrator into final `result.caveats`.
 Current analysis result includes:
 - `forecast_profile`
 - `caveats`
+- `forecast_provider` (`local:<model>` | `openai:<model>` | `fallback`, defaults to `unknown` on results persisted before the field existed)
 - `vineyard_zones[]` (with source `llm|rules_fallback`)
 - `data_sources` (provenance for satellite/climate/terrain providers)
 
 Frontend usage:
 - map overlays for `vineyard_zones`
 - dashboard cards for LLM/rules outputs
+- "Written by" badge on the Overview summary, from `forecast_provider`
 - raw JSON block in "Data Used In This LLM Pass"
 
 ## 10) How To Swap LLM Provider Safely

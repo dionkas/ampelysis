@@ -365,9 +365,14 @@ def _read_llm_env(
     openai_key_override: str | None = None,
     ollama_url_override: str | None = None,
     ollama_model_override: str | None = None,
+    provider_override: str | None = None,
 ) -> tuple[str, str, str, str | None]:
-    """Return (provider, local_model, local_base_url, openai_api_key)."""
-    provider = os.getenv("LLM_PROVIDER", "auto").strip().lower()
+    """Return (provider, local_model, local_base_url, openai_api_key).
+
+    provider_override comes from the dashboard and wins over LLM_PROVIDER, so a
+    user can pin one run to local or OpenAI without touching server config.
+    """
+    provider = (provider_override or os.getenv("LLM_PROVIDER", "auto")).strip().lower()
     if provider not in {"auto", "local", "openai"}:
         provider = "auto"
     local_model = ollama_model_override or os.getenv("LOCAL_LLM_MODEL", "qwen2.5:7b-instruct")
@@ -384,11 +389,19 @@ def generate_forecast_profile(
     openai_key_override: str | None = None,
     ollama_url_override: str | None = None,
     ollama_model_override: str | None = None,
-) -> tuple[ForecastProfile, list[str], bool]:
+    provider_override: str | None = None,
+) -> tuple[ForecastProfile, list[str], bool, str]:
+    """Returns (profile, caveats, llm_used, provider).
+
+    `provider` is 'local:<model>', 'openai:<model>' or 'fallback', matching the
+    marker chat_about_analysis_data returns, so callers can report exactly which
+    model produced a narrative instead of inferring it from caveat text.
+    """
     provider, local_model, local_base_url, api_key = _read_llm_env(
         openai_key_override=openai_key_override,
         ollama_url_override=ollama_url_override,
         ollama_model_override=ollama_model_override,
+        provider_override=provider_override,
     )
     local_error: Exception | None = None
 
@@ -408,7 +421,7 @@ def generate_forecast_profile(
                 *parsed.caveats,
                 f"Inference provider: local model '{local_model}'.",
             ]
-            return parsed.forecast_profile, caveats, True
+            return parsed.forecast_profile, caveats, True, f"local:{local_model}"
         except (ValidationError, ValueError, OSError, TimeoutError, json.JSONDecodeError) as exc:
             local_error = exc
             logger.warning("Local LLM forecast call failed: %s", exc)
@@ -419,6 +432,7 @@ def generate_forecast_profile(
                         f"Local LLM call failed or returned invalid JSON ({str(exc)[:180]}); returned deterministic fallback narrative.",
                     ],
                     False,
+                    "fallback",
                 )
 
     if provider in {"auto", "openai"} and api_key:
@@ -427,7 +441,11 @@ def generate_forecast_profile(
             raw = _call_openai(payload, api_key)
             parsed_dict = _extract_json_from_openai_response(raw)
             parsed = LLMStructuredResponse.model_validate(parsed_dict)
-            return parsed.forecast_profile, parsed.caveats, True
+            caveats = [
+                *parsed.caveats,
+                f"Inference provider: OpenAI model '{model}'.",
+            ]
+            return parsed.forecast_profile, caveats, True, f"openai:{model}"
         except (ValidationError, ValueError, OSError, TimeoutError, json.JSONDecodeError) as exc:
             logger.warning("OpenAI forecast call failed: %s", exc)
             return (
@@ -436,6 +454,7 @@ def generate_forecast_profile(
                     "OpenAI response validation failed; returned deterministic fallback narrative.",
                 ],
                 False,
+                "fallback",
             )
 
     if provider == "openai" and not api_key:
@@ -443,6 +462,7 @@ def generate_forecast_profile(
             _fallback_profile(indicators, features),
             ["LLM fallback mode: LLM_PROVIDER=openai but OPENAI_API_KEY is not configured."],
             False,
+            "fallback",
         )
 
     return (
@@ -455,6 +475,7 @@ def generate_forecast_profile(
             ),
         ],
         False,
+        "fallback",
     )
 
 
@@ -465,6 +486,7 @@ def classify_vineyard_zones(
     openai_key_override: str | None = None,
     ollama_url_override: str | None = None,
     ollama_model_override: str | None = None,
+    provider_override: str | None = None,
 ) -> tuple[dict[str, dict], list[str], bool]:
     if not zones:
         return {}, ["No zones were provided for vineyard classification."], False
@@ -473,6 +495,7 @@ def classify_vineyard_zones(
         openai_key_override=openai_key_override,
         ollama_url_override=ollama_url_override,
         ollama_model_override=ollama_model_override,
+        provider_override=provider_override,
     )
     local_error: Exception | None = None
 
@@ -575,11 +598,13 @@ def chat_about_analysis_data(
     openai_key_override: str | None = None,
     ollama_url_override: str | None = None,
     ollama_model_override: str | None = None,
+    provider_override: str | None = None,
 ) -> tuple[RegionAgentResponse, list[str], bool, str]:
     provider, local_model, local_base_url, api_key = _read_llm_env(
         openai_key_override=openai_key_override,
         ollama_url_override=ollama_url_override,
         ollama_model_override=ollama_model_override,
+        provider_override=provider_override,
     )
 
     history_items: list[RegionChatTurn] = []

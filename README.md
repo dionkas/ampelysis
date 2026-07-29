@@ -570,13 +570,30 @@ ollama pull qwen2.5:7b-instruct
 ollama serve
 ```
 
-| Model | VRAM / RAM | Quality | Speed | Best for |
+| Model | Size | Quality | Speed | Best for |
 | --- | --- | --- | --- | --- |
-| `qwen2.5:7b-instruct` (default) | ~6 GB | Good | Fast | Low-resource machines, quick iteration |
-| `llama3.1` (8B) | ~8 GB | Better | Moderate | Balanced quality and resource use |
+| `qwen2.5:3b-instruct` | ~1.9 GB | Good | Fastest | Laptops, iterating on the app |
+| `qwen2.5:7b-instruct` (default) | ~4.7 GB | Better | Moderate | Balanced quality and resource use |
+| `llama3.1:8b` | ~4.9 GB | Better | Moderate | Alternative to qwen at the same size |
 | `llama3.1:70b` | ~40 GB | Best | Slow | Dedicated GPU servers, highest accuracy |
 
-Switch models via `LOCAL_LLM_MODEL` in `services/api/.env`, or per-run from the dashboard's **API Keys** view.
+**Model size dominates run time.** Every analysis makes two calls (forecast and zone classification), and a backtest makes six. On a laptop an 8B model can take about a minute *per call*, so a single analysis runs a couple of minutes while a 3B model finishes in well under one. For structured extraction against a fixed schema, the smaller instruct models are usually enough.
+
+### Choosing at runtime
+
+The dashboard's **Model & Keys** view has a model selector, backed by `GET /api/v1/llm-models`, which lists whatever Ollama currently has installed:
+
+| Choice | Behaviour |
+| --- | --- |
+| **Auto** (default) | Follows the server's `LLM_PROVIDER`. Local first, then OpenAI, then rule-based |
+| **Local only** | Pins to Ollama. Never calls OpenAI, so no credits are spent. Degrades to rule-based on failure |
+| **OpenAI only** | Pins to OpenAI. Disabled when no key is configured |
+
+The dropdown also picks which installed local model to use. **Rescan** re-reads the list, so a model you just pulled appears without restarting anything.
+
+Choices are stored in the browser and sent as request headers (`X-LLM-Provider`, `X-Ollama-Model`), so they apply per browser and never change server config or affect anyone else. Until something is chosen, `services/api/.env` remains authoritative.
+
+To change the server-wide default instead, set `LOCAL_LLM_MODEL` in `services/api/.env`.
 
 Docker alternative:
 
@@ -595,7 +612,7 @@ OPENAI_MODEL=gpt-4o-mini
 
 ### BYOK (bring your own key)
 
-Keys entered in the dashboard's **API Keys** view are stored in browser `localStorage` and sent as custom headers on every request:
+Keys entered in the dashboard's **Model & Keys** view are stored in browser `localStorage` and sent as custom headers on every request:
 
 ```mermaid
 flowchart LR
@@ -715,7 +732,7 @@ That string is the fastest way to diagnose a disappointing run. It names the exa
 | **AI Agent** | Chat grounded in the completed run, with confidence and cited data points |
 | **Inspector** | Raw feature values and JSON payload |
 | **Docs / Setup / Glossary** | In-app onboarding and terminology |
-| **API Keys** | BYOK entry, stored in `localStorage` |
+| **Model & Keys** | Model selector, OpenAI verification and BYOK entry, stored in `localStorage` |
 
 The supporting `lib/` files are small and focused. [`translate.ts`](web/lib/translate.ts) is the one that makes the product legible to a non-specialist. It maps machine labels to grower language:
 
@@ -745,7 +762,7 @@ processing:
   sentinel2:
     cloud_max_pct: 25
 llm:
-  model: gpt-4o-mini
+  model: gpt-4o-mini        # OPENAI_MODEL in .env overrides this when set
   temperature: 0.1          # low: this is extraction, not creative writing
   max_output_tokens: 1200
 outputs:
@@ -795,7 +812,7 @@ Climate and terrain (Open-Meteo) have **no variables**. They need no credentials
 | `LOCAL_LLM_BASE_URL` | `http://localhost:11434` | Ollama endpoint. Change for Ollama in Docker on another host |
 | `LOCAL_LLM_MODEL` | `qwen2.5:7b-instruct` | Ollama model tag. Must already be pulled. A missing model is a failed call, then fallback |
 | `OPENAI_API_KEY` | *(empty)* | Enables the OpenAI path. Empty + `LLM_PROVIDER=openai` means every run falls back |
-| `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model. Applies to the OpenAI path only. The Ollama path uses `LOCAL_LLM_MODEL` |
+| `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model. Overrides `llm.model` in the experiment config when set. Applies to the OpenAI path only; the Ollama path uses `LOCAL_LLM_MODEL` |
 
 All five are overridable per-request via BYOK headers, which take precedence. See [BYOK](#byok-bring-your-own-key).
 
@@ -913,23 +930,14 @@ A production build is also a useful check, since it typechecks the whole fronten
 cd web && yarn build
 ```
 
-### Known issues: two suites are currently red
+### Current state
 
 | Suite | State |
 | --- | --- |
+| `pipeline` | **11 passed** |
 | `services/api` | **6 passed** |
 | `web` (`yarn build`) | **passes** |
-| `pipeline` | **4 failed, 7 passed** |
 | `web` (`yarn test`) | **fails to collect** |
-
-Neither failure reflects broken application code.
-
-**`pipeline`: stale fixtures.** The tests were not carried forward when the rules engine moved to NDRE-based phenolic scoring, diurnal-range acidity relief and consecutive-humid-day disease weighting:
-
-- `test_llm.py` and `test_rules.py` construct `SatelliteFeatures` without `ndre_mean`, and `ClimateFeatures` without `min_temp_c`, `diurnal_temp_range_c`, `rainy_days` and `consec_humid_days`.
-- `test_llm.py::test_local_llm_success_path` monkeypatches `_call_local_ollama`, which was renamed to `_call_ollama`.
-
-Fix is to update the fixtures and the patch target.
 
 **`web`: vitest hoisting bug.** `test/HomePage.test.tsx` fails before any test runs:
 
@@ -937,7 +945,9 @@ Fix is to update the fixtures and the patch target.
 Cannot access 'mockListRegions' before initialization
 ```
 
-`vi.mock()` is hoisted above the file's top-level `const` declarations, so the factory closes over bindings that do not exist yet. Fix is to define the mocks inside the factory, or use `vi.hoisted()`.
+`vi.mock()` is hoisted above the file's top-level `const` declarations, so the factory closes over bindings that do not exist yet. Fix is to define the mocks inside the factory, or use `vi.hoisted()`. This is a test-harness fault, not application code, and `yarn build` covers the same files via typecheck in the meantime.
+
+**`services/api` is environment-sensitive.** `_wait_for_job` allows 4 seconds, which is not enough if your shell has a live `.env` sourced and a local LLM configured: a backtest then makes six real model calls. Run it with `LLM_PROVIDER=openai` and no key, or in a shell without `.env`, to keep it deterministic.
 
 ---
 

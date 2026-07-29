@@ -14,6 +14,8 @@ processing:
     cloud_max_pct: 25
 
 llm:
+  # OpenAI path only. OPENAI_MODEL in services/api/.env overrides this when set.
+  # The Ollama path uses LOCAL_LLM_MODEL instead.
   model: gpt-4o-mini
   temperature: 0.1
   max_output_tokens: 1200

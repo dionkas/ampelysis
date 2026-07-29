@@ -122,3 +122,26 @@ class BacktestJobStatusResponse(BaseModel):
 class BacktestResultEnvelope(BaseModel):
     job: BacktestJobStatusResponse
     result: dict[str, Any]
+
+
+class LocalModelInfo(BaseModel):
+    name: str
+    size_gb: float | None = None
+    parameter_size: str | None = None
+
+
+class LLMModelsResponse(BaseModel):
+    """What the user can actually pick from, for the model selector in the UI."""
+
+    default_provider: Literal["auto", "local", "openai"]
+    local_base_url: str
+    local_reachable: bool
+    local_error: str | None = None
+    local_models: list[LocalModelInfo] = Field(default_factory=list)
+    local_default_model: str
+    #: A key is present. Says nothing about whether it works.
+    openai_configured: bool
+    #: True verified, False rejected, None unknown (no key, offline, rate-limited).
+    openai_valid: bool | None = None
+    openai_detail: str = ""
+    openai_model: str

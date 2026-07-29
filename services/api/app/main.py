@@ -31,11 +31,12 @@ from .schemas import (
     BacktestJobStatusResponse,
     BacktestResultEnvelope,
     JobStatusResponse,
+    LLMModelsResponse,
     RegionCreateRequest,
     RegionResponse,
     SystemStatusResponse,
 )
-from .system_status import build_system_status
+from .system_status import build_system_status, list_llm_models
 from vineyard_pipeline.config import load_config
 from vineyard_pipeline.llm import chat_about_analysis_data
 from vineyard_pipeline.models import RegionInput, RegionMetadata, SeasonWindow
@@ -49,12 +50,19 @@ logger = logging.getLogger(__name__)
 
 
 def _extract_byok(request: Request) -> dict:
-    """Extract BYOK credentials from custom request headers."""
+    """Extract BYOK credentials and routing overrides from custom headers.
+
+    `provider` lets the dashboard pin one run to local or OpenAI without
+    changing LLM_PROVIDER on the server. Anything other than the three known
+    values is dropped so a stale header cannot break routing.
+    """
+    provider = (request.headers.get("X-LLM-Provider") or "").strip().lower()
     return {
         k: v for k, v in {
             "openai_key":   request.headers.get("X-OpenAI-Key"),
             "ollama_url":   request.headers.get("X-Ollama-Url"),
             "ollama_model": request.headers.get("X-Ollama-Model"),
+            "provider":     provider if provider in {"auto", "local", "openai"} else None,
         }.items() if v
     }
 
@@ -88,8 +96,24 @@ def health() -> dict:
 
 
 @app.get("/api/v1/system-status", response_model=SystemStatusResponse)
-def system_status_endpoint() -> SystemStatusResponse:
-    return build_system_status()
+def system_status_endpoint(request: Request) -> SystemStatusResponse:
+    byok = _extract_byok(request)
+    return build_system_status(
+        openai_key_override=byok.get("openai_key"),
+        ollama_url_override=byok.get("ollama_url"),
+        ollama_model_override=byok.get("ollama_model"),
+        provider_override=byok.get("provider"),
+    )
+
+
+@app.get("/api/v1/llm-models", response_model=LLMModelsResponse)
+def llm_models_endpoint(request: Request) -> LLMModelsResponse:
+    """Models the dashboard can offer in its selector."""
+    byok = _extract_byok(request)
+    return list_llm_models(
+        ollama_url_override=byok.get("ollama_url"),
+        openai_key_override=byok.get("openai_key"),
+    )
 
 
 @app.post("/api/v1/regions", response_model=RegionResponse)
@@ -200,6 +224,7 @@ def analysis_agent_chat_endpoint(request: Request, job_id: str, payload: Analysi
         openai_key_override=byok.get("openai_key"),
         ollama_url_override=byok.get("ollama_url"),
         ollama_model_override=byok.get("ollama_model"),
+        provider_override=byok.get("provider"),
     )
     return AnalysisAgentChatResponse(
         answer=response.answer,

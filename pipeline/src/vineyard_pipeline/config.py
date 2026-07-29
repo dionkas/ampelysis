@@ -69,7 +69,12 @@ def load_config(path: str | None = None) -> AppConfig:
             )
         },
         "llm": {
-            "model": llm.get("model", DEFAULT_OPENAI_MODEL),
+            # Env wins over the YAML, matching every other setting in the app
+            # and the usual env-overrides-file convention. Read here rather than
+            # at import so the value is not frozen before .env is sourced.
+            # Without this, OPENAI_MODEL was silently dead: the shipped YAML
+            # sets llm.model, so the env fallback never applied.
+            "model": os.getenv("OPENAI_MODEL") or llm.get("model", "gpt-4o-mini"),
             "temperature": llm.get("temperature", 0.1),
             "max_output_tokens": llm.get("max_output_tokens", 1200),
         },

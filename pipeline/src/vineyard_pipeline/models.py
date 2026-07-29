@@ -128,6 +128,14 @@ class AnalysisResult(BaseModel):
     features: VineyardFeatures
     vineyard_zones: list[VineyardZone] = Field(default_factory=list)
     data_sources: dict[str, DataSourceStatus] = Field(default_factory=dict)
+    forecast_provider: str = Field(
+        default="unknown",
+        description=(
+            "What produced the forecast narrative: 'local:<model>', "
+            "'openai:<model>' or 'fallback'. Defaults to 'unknown' so results "
+            "persisted before this field existed still load."
+        ),
+    )
     advisory_disclaimer: str
 
 

@@ -35,6 +35,32 @@ Includes:
 - Climate/Terrain provider live-vs-fallback mode
 - `LIVE_DATA_MODE` effective value
 
+### `GET /api/v1/llm-models`
+Models the caller can choose between. Backs the dashboard model selector.
+
+Returns:
+- `local_reachable`, `local_error`, `local_base_url`
+- `local_models[]`: `name`, `size_gb`, `parameter_size` (live from Ollama `/api/tags`)
+- `local_default_model`: the server's `LOCAL_LLM_MODEL`
+- `openai_configured`, `openai_model`
+- `default_provider`: the server's `LLM_PROVIDER`
+
+Not cached, so a model pulled a moment ago appears without restarting anything.
+Honours `X-Ollama-Url` and `X-OpenAI-Key` so the response reflects the caller's
+own BYOK settings.
+
+### BYOK and routing headers
+
+Accepted on any request. All are optional and take precedence over server config
+for that request only.
+
+| Header | Effect |
+| ------ | ------ |
+| `X-OpenAI-Key` | Use this OpenAI key |
+| `X-Ollama-Url` | Use this Ollama endpoint |
+| `X-Ollama-Model` | Use this local model |
+| `X-LLM-Provider` | Pin routing to `auto`, `local` or `openai`. Unrecognised values are ignored and the server's `LLM_PROVIDER` applies |
+
 ### `POST /api/v1/regions`
 Create region.
 

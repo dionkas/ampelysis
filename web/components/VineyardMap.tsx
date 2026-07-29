@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import MapboxDraw from "@mapbox/mapbox-gl-draw";
 import { MapboxOverlay } from "@deck.gl/mapbox";
@@ -98,6 +98,42 @@ function asDrawFeature(polygon: LonLat[]): Feature<Polygon> {
 const GIBS_SOURCE_ID = "gibs-timeline";
 const GIBS_LAYER_ID  = "gibs-timeline";
 
+/**
+ * Deck.gl overlay ids, in render order (bottom to top).
+ *
+ * The overlay is interleaved, so these become real MapLibre layers. Without an
+ * explicit beforeId they land on top of the whole stack and the region polygons
+ * cover roads and place names. Everything is anchored below the first symbol
+ * layer instead, which keeps basemap labels legible through the translucent fill.
+ */
+const DECK_LAYER_IDS = [
+  "region-points",
+  "active-polygon-overlay",
+  "preset-regions-overlay",
+  "inferred-vineyard-zones-overlay",
+] as const;
+
+/** Id of the first symbol (label) layer, or undefined for label-less styles. */
+function firstSymbolLayerId(map: maplibregl.Map): string | undefined {
+  return map.getStyle().layers?.find((l) => l.type === "symbol")?.id;
+}
+
+/**
+ * MapboxOverlay reads `beforeId` off each layer at runtime (LayerOverlayProps
+ * in @deck.gl/mapbox) but the type is not re-exported and is absent from the
+ * layer prop types, so it is spread in from a typed local instead of cast.
+ */
+type LayerAnchor = { beforeId?: string };
+
+/**
+ * Where the GIBS raster belongs: under the deck vectors when they exist, so a
+ * timeline change cannot re-insert the raster on top of the region polygons.
+ */
+function gibsBeforeId(map: maplibregl.Map): string | undefined {
+  const firstDeck = DECK_LAYER_IDS.find((id) => map.getLayer(id));
+  return firstDeck ?? firstSymbolLayerId(map);
+}
+
 function gibsTileUrl(date: string, mode: TimelineMode): string {
   // NASA GIBS WMTS: free, no API key, daily coverage
   const layer =
@@ -125,6 +161,9 @@ export default function VineyardMap({
   const drawRef = useRef<MapboxDraw | null>(null);
   const drawReadyRef = useRef(false);
   const overlayRef = useRef<MapboxOverlay | null>(null);
+  // Layer ids are only queryable once the style has loaded, and the map is
+  // rebuilt whenever mapStyle changes, so this resets with it.
+  const [styleReady, setStyleReady] = useState(false);
 
   const regionPoints = useMemo<RegionPoint[]>(
     () =>
@@ -176,6 +215,7 @@ export default function VineyardMap({
       map.addControl(draw as unknown as maplibregl.IControl, "top-left");
       drawRef.current = draw;
       drawReadyRef.current = true;
+      setStyleReady(true);
 
       const updateSelection = () => {
         if (!drawReadyRef.current) {
@@ -207,6 +247,7 @@ export default function VineyardMap({
 
     return () => {
       drawReadyRef.current = false;
+      setStyleReady(false);
       overlay.finalize();
       map.remove();
       mapRef.current = null;
@@ -268,8 +309,8 @@ export default function VineyardMap({
       map.addLayer(
         { id: GIBS_LAYER_ID, type: "raster", source: GIBS_SOURCE_ID,
           paint: { "raster-opacity": 0.82 } },
-        // insert before the first symbol layer so labels stay on top
-        map.getStyle().layers?.find((l) => l.type === "symbol")?.id,
+        // Below the region polygons, and below labels so they stay on top.
+        gibsBeforeId(map),
       );
     }
 
@@ -290,13 +331,20 @@ export default function VineyardMap({
   // ── Deck.gl vector overlays ───────────────────────────────────────────────
   useEffect(() => {
     const overlay = overlayRef.current;
-    if (!overlay) {
+    const map = mapRef.current;
+    if (!overlay || !map || !styleReady) {
       return;
     }
+
+    // Undefined on the satellite style, which has no symbol layers. Deck then
+    // falls back to appending on top, which is correct when there is nothing
+    // to sit beneath.
+    const anchor: LayerAnchor = { beforeId: firstSymbolLayerId(map) };
 
     const layers = [
       new ScatterplotLayer<RegionPoint>({
         id: "region-points",
+        ...anchor,
         data: regionPoints,
         pickable: false,
         radiusMinPixels: 5,
@@ -308,6 +356,7 @@ export default function VineyardMap({
       }),
       new PolygonLayer<LonLat[]>({
         id: "active-polygon-overlay",
+        ...anchor,
         data: activePolygon.length >= 3 ? [activePolygon] : [],
         getPolygon: (d) => d,
         stroked: true,
@@ -318,6 +367,7 @@ export default function VineyardMap({
       }),
       new PolygonLayer<PresetPolygon>({
         id: "preset-regions-overlay",
+        ...anchor,
         data: presetPolygons,
         pickable: true,
         getPolygon: (d) => d.polygon,
@@ -334,6 +384,7 @@ export default function VineyardMap({
       }),
       new PolygonLayer<VineyardMapProps["inferredZones"][number]>({
         id: "inferred-vineyard-zones-overlay",
+        ...anchor,
         data: inferredZones,
         pickable: false,
         stroked: true,
@@ -356,7 +407,14 @@ export default function VineyardMap({
     ];
 
     overlay.setProps({ layers });
-  }, [regionPoints, activePolygon, presetPolygons, inferredZones, onPresetPick]);
+  }, [
+    regionPoints,
+    activePolygon,
+    presetPolygons,
+    inferredZones,
+    onPresetPick,
+    styleReady,
+  ]);
 
   return (
     <div className="map-shell">

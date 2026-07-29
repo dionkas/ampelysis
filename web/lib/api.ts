@@ -6,6 +6,7 @@ import type {
   BacktestJobStatus,
   BacktestResultEnvelope,
   JobStatus,
+  LLMModelsResponse,
   LonLat,
   Region,
   RegionMetadata,
@@ -15,15 +16,23 @@ import type {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
+/** localStorage keys backing the BYOK panel and the model selector. */
+export const LLM_PROVIDER_KEY = "byok_llm_provider";
+export const OLLAMA_MODEL_KEY = "byok_ollama_model";
+
 function byokHeaders(): Record<string, string> {
   try {
     const headers: Record<string, string> = {};
     const openaiKey = localStorage.getItem("byok_openai_key");
     const ollamaUrl = localStorage.getItem("byok_ollama_url");
-    const ollamaModel = localStorage.getItem("byok_ollama_model");
+    const ollamaModel = localStorage.getItem(OLLAMA_MODEL_KEY);
+    const provider = localStorage.getItem(LLM_PROVIDER_KEY);
     if (openaiKey)   headers["X-OpenAI-Key"]   = openaiKey;
     if (ollamaUrl)   headers["X-Ollama-Url"]   = ollamaUrl;
     if (ollamaModel) headers["X-Ollama-Model"] = ollamaModel;
+    // "auto" is the absence of a choice, so it is not sent. That keeps the
+    // server's LLM_PROVIDER authoritative until the user picks something.
+    if (provider && provider !== "auto") headers["X-LLM-Provider"] = provider;
     return headers;
   } catch {
     return {}; // localStorage unavailable (SSR)
@@ -53,6 +62,10 @@ export async function listRegions(): Promise<Region[]> {
 
 export async function getSystemStatus(): Promise<SystemStatusResponse> {
   return call<SystemStatusResponse>("/api/v1/system-status");
+}
+
+export async function getLlmModels(): Promise<LLMModelsResponse> {
+  return call<LLMModelsResponse>("/api/v1/llm-models");
 }
 
 export async function createRegion(input: {

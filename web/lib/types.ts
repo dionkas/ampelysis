@@ -90,6 +90,11 @@ export interface AnalysisResultEnvelope {
       caveats: string[];
     };
     data_sources?: DataSources;
+    /**
+     * What generated the forecast narrative: "local:<model>", "openai:<model>"
+     * or "fallback". Absent on runs persisted before the field was added.
+     */
+    forecast_provider?: string;
     advisory_disclaimer: string;
     vineyard_zones?: Array<{
       id: string;
@@ -183,4 +188,33 @@ export interface SystemStatusResponse {
   gee: SystemComponentStatus;
   climate: SystemComponentStatus;
   terrain: SystemComponentStatus;
+}
+
+export interface LocalModelInfo {
+  name: string;
+  size_gb: number | null;
+  parameter_size: string | null;
+}
+
+/** Options for the model selector, from GET /api/v1/llm-models. */
+export interface LLMModelsResponse {
+  default_provider: "auto" | "local" | "openai";
+  local_base_url: string;
+  local_reachable: boolean;
+  local_error: string | null;
+  local_models: LocalModelInfo[];
+  local_default_model: string;
+  /** A key is present. Says nothing about whether it works. */
+  openai_configured: boolean;
+  /** true verified, false rejected, null unknown (no key, offline, rate-limited). */
+  openai_valid: boolean | null;
+  openai_detail: string;
+  openai_model: string;
+}
+
+/** What the user picked in the dashboard. "auto" defers to server config. */
+export interface LLMChoice {
+  provider: "auto" | "local" | "openai";
+  /** Only meaningful when provider is "local". */
+  model: string | null;
 }
