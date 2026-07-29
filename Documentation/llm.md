@@ -1,6 +1,6 @@
 # LLM Contract Specification
 
-Last updated: April 11, 2026
+Last updated: July 29, 2026
 
 This document defines the **stable contract** between:
 - pipeline feature/rules output
@@ -25,20 +25,22 @@ The project currently uses 3 structured LLM contracts:
    - Input: user question + recent chat history + full analysis snapshot.
    - Output: grounded answer + data points used + confidence + caveats.
 
-Both contracts are strict JSON and validated with Pydantic.
+All three contracts are strict JSON and validated with Pydantic.
 
 ## 2) Canonical Implementation Points
 
-Source files:
-- `/Users/dionysiskastellanis/Workspace/side-projects/satellite-image-analysis/pipeline/src/vineyard_pipeline/llm.py`
-- `/Users/dionysiskastellanis/Workspace/side-projects/satellite-image-analysis/pipeline/src/vineyard_pipeline/models.py`
-- `/Users/dionysiskastellanis/Workspace/side-projects/satellite-image-analysis/pipeline/src/vineyard_pipeline/orchestrator.py`
+Source files (repo-relative):
+- [`pipeline/src/vineyard_pipeline/llm.py`](../pipeline/src/vineyard_pipeline/llm.py): schemas, prompts, transport, routing
+- [`pipeline/src/vineyard_pipeline/models.py`](../pipeline/src/vineyard_pipeline/models.py): domain models fed into the payloads
+- [`pipeline/src/vineyard_pipeline/orchestrator.py`](../pipeline/src/vineyard_pipeline/orchestrator.py): merges LLM output and caveats into `AnalysisResult`
+- [`pipeline/src/vineyard_pipeline/zones.py`](../pipeline/src/vineyard_pipeline/zones.py): builds the zone payload and applies the rules fallback
 
 Validation/enforcement:
-- JSON schema definition in `_response_schema()` and `_zone_response_schema()`
+- JSON schema definitions in `_response_schema()`, `_zone_response_schema()` and `_agent_response_schema()`
 - Pydantic validation in:
   - `LLMStructuredResponse`
   - `VineyardZoneResponse`
+  - `RegionAgentResponse`
 
 ## 3) Forecast Profile Contract
 
@@ -65,6 +67,7 @@ User payload JSON:
     "shadow_stress": 0.0,
     "satellite": {
       "ndvi_mean": 0.0,
+      "ndre_mean": 0.0,
       "ndmi_mean": 0.0,
       "brightness_mean": 0.0,
       "radar_backscatter_vv": 0.0,
@@ -74,7 +77,11 @@ User payload JSON:
       "gdd": 0.0,
       "precipitation_mm": 0.0,
       "avg_temp_c": 0.0,
+      "min_temp_c": 0.0,
+      "diurnal_temp_range_c": 0.0,
       "heat_stress_days": 0,
+      "rainy_days": 0,
+      "consec_humid_days": 0,
       "humidity_index": 0.0
     },
     "terrain": {
@@ -86,6 +93,13 @@ User payload JSON:
   "task": "Generate season-to-harvest vineyard impact profile with explicit caveats."
 }
 ```
+
+> **This block is illustrative, not authoritative.** `_user_payload()` serialises
+> `indicators.model_dump()` and `features.model_dump()` wholesale, so the real payload is
+> always exactly whatever `VineyardIndicators` and `VineyardFeatures` currently declare in
+> [`models.py`](../pipeline/src/vineyard_pipeline/models.py). Adding a feature field changes
+> the prompt automatically. No edit here is required for the code to stay correct, but this
+> sample should be refreshed so it does not mislead.
 
 ### 3.2 Required LLM Response Shape
 
@@ -182,22 +196,47 @@ class VineyardZoneRow(BaseModel):
 class VineyardZoneResponse(BaseModel):
     zones: list[VineyardZoneRow]
     caveats: list[str]
+
+class RegionChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+class RegionAgentResponse(BaseModel):
+    answer: str
+    data_points_used: list[str]
+    confidence: Literal["low", "medium", "high"]
+    caveats: list[str]
 ```
 
-LLM entrypoints:
+LLM entrypoints. `DEFAULT_OPENAI_MODEL` reads the `OPENAI_MODEL` environment variable and
+falls back to `gpt-4o-mini`. The three `*_override` arguments carry BYOK credentials supplied
+per-request by the client and take precedence over environment configuration:
 
 ```python
+DEFAULT_OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+
 def generate_forecast_profile(
     indicators: VineyardIndicators,
     features: VineyardFeatures,
-    model: str = "gpt-5-mini",
+    model: str = DEFAULT_OPENAI_MODEL,
+    *,
+    openai_key_override: str | None = None,
+    ollama_url_override: str | None = None,
+    ollama_model_override: str | None = None,
 ) -> tuple[ForecastProfile, list[str], bool]: ...
 
 def classify_vineyard_zones(
     zones: list[dict],
-    model: str = "gpt-5-mini",
+    model: str = DEFAULT_OPENAI_MODEL,
+    *,
+    openai_key_override: str | None = None,
+    ollama_url_override: str | None = None,
+    ollama_model_override: str | None = None,
 ) -> tuple[dict[str, dict], list[str], bool]: ...
 ```
+
+Note that `model` only applies to the OpenAI path. The Ollama path uses `LOCAL_LLM_MODEL`
+(or `ollama_model_override`), resolved in `_read_llm_env()`.
 
 ## 6) TypeScript Consumer Interfaces
 
@@ -231,18 +270,30 @@ export interface ZoneLLMResponse {
 
 ## 7) Provider Transport Mapping
 
+Both transports go through `_call_json()`, a plain `urllib.request` POST. There is no vendor
+SDK dependency in the pipeline.
+
 ### OpenAI
 - Endpoint: `POST https://api.openai.com/v1/responses`
-- Uses `text.format = { type: "json_schema", strict: true }`
-- Same schemas as above are supplied directly
+- Auth: `Authorization: Bearer {api_key}`
+- Timeout: 45 s
+- Uses `text.format = { type: "json_schema", strict: true }` with a per-contract schema `name`:
+  - `vineyard_forecast_response`
+  - `vineyard_zone_classification_response`
+  - `vineyard_analysis_agent_response`
+- Prompts go in `input` (not `messages`) as system + user roles
+- Response is parsed by `_extract_json_from_openai_response()`, which tries `output_text`
+  first, then walks `output[].content[]` for the first `output_text` part
 
 ### Local Ollama
 - Endpoint: `POST {LOCAL_LLM_BASE_URL}/api/chat`
+- Timeout: 180 s (local models are slower; sized for CPU inference)
 - Uses:
   - `messages` (system + user)
   - `format` = JSON schema
-  - `stream=false`
-- Response body is parsed from `message.content` as JSON
+  - `options.temperature = 0.1`
+  - `stream = false`
+- Response body is parsed from `message.content` as JSON; empty content raises
 
 ## 8) Fallback + Error Semantics
 
@@ -305,17 +356,15 @@ User payload shape:
     {"role": "user", "content": "Summarize this run."},
     {"role": "assistant", "content": "Summary..."}
   ],
-  "analysis_snapshot": {
-    "region_id": "reg_...",
-    "features": {},
-    "indicators": {},
-    "confidence": {},
-    "caveats": [],
-    "data_sources": {},
-    "vineyard_zones": []
-  }
+  "analysis_snapshot": { }
 }
 ```
+
+`analysis_snapshot` is the **entire** persisted `AnalysisResult` JSON, passed through
+unfiltered: `region_id`, `generated_at`, `season_window`, `indicators`, `forecast_profile`,
+`confidence`, `caveats`, `data_quality`, `features`, `vineyard_zones`, `data_sources`, and
+`advisory_disclaimer`. Any field the agent cites in `data_points_used` is therefore
+addressable by its dotted path in the result, e.g. `features.shadow_stress`.
 
 ### 11.2 Required LLM Response Shape
 
@@ -336,15 +385,21 @@ def chat_about_analysis_data(
     message: str,
     analysis_result: dict,
     history: list[dict] | None = None,
-    model: str = "gpt-5-mini",
+    model: str = DEFAULT_OPENAI_MODEL,
+    openai_key_override: str | None = None,
+    ollama_url_override: str | None = None,
+    ollama_model_override: str | None = None,
 ) -> tuple[RegionAgentResponse, list[str], bool, str]: ...
 ```
+
+History handling: each item is validated into a `RegionChatTurn`, malformed turns are
+silently dropped, and the list is truncated to the **last 12 turns** before being sent.
 
 Returned tuple:
 - `RegionAgentResponse`: structured answer
 - `list[str]`: merged caveats
 - `bool`: whether LLM was used successfully
-- `str`: provider marker (`local:...`, `openai:...`, or `fallback`)
+- `str`: provider marker (`local:...`, `openai:...` or `fallback`)
 
 ### 11.4 API Interface
 

@@ -12,15 +12,20 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 
+# Runtime state from scripts/start.sh (pids + logs)
+.run/
+
 # Data artifacts
 data/runs/*
 !data/runs/.gitkeep
 data/cache/*
 !data/cache/.gitkeep
 
-# Env
+# Env — real values are never committed, templates always are
 .env
 .env.*
+!.env.example
+!.env.local.example
 
 # OS
 .DS_Store

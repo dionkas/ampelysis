@@ -25,9 +25,12 @@ import type {
   AnalysisResultEnvelope,
   BacktestJobStatus,
   BacktestResultEnvelope,
+  DataSources,
   JobStatus,
   LonLat,
   Region,
+  SourceKey,
+  SourceMode,
   SystemStatusResponse,
   TimelineSnapshot,
 } from "@/lib/types";
@@ -73,7 +76,7 @@ function pct(v: number) {
   return `${Math.round(v * 100)}%`;
 }
 function ts(v?: string) {
-  if (!v) return "—";
+  if (!v) return "n/a";
   const d = new Date(v);
   return isNaN(d.getTime())
     ? v
@@ -105,7 +108,7 @@ function confBadge(band: "low" | "medium" | "high"): ReactNode {
   return <span className={cls}>{band.toUpperCase()}</span>;
 }
 
-function modePill(mode: "live" | "fallback" | "simulated"): ReactNode {
+function modePill(mode: SourceMode): ReactNode {
   const cls =
     mode === "live"
       ? "mode-live"
@@ -113,6 +116,91 @@ function modePill(mode: "live" | "fallback" | "simulated"): ReactNode {
         ? "mode-simulated"
         : "mode-fallback";
   return <span className={cls}>{mode}</span>;
+}
+
+const SOURCE_KEYS: SourceKey[] = ["satellite", "climate", "terrain"];
+
+const SOURCE_LABELS: Record<SourceKey, string> = {
+  satellite: "Satellite",
+  climate: "Climate",
+  terrain: "Terrain",
+};
+
+/**
+ * Provenance banner shown above the Overview.
+ *
+ * The indicator tiles read as authoritative whether the underlying numbers came
+ * from Sentinel-2 or from a seeded RNG, so state it up front rather than leaving
+ * it inside the collapsed Technical panel. `details` carries the actionable
+ * reason ("GEE_PROJECT not set"), so it is one click away.
+ */
+function DataProvenanceBanner({ sources }: { sources: DataSources }) {
+  const [open, setOpen] = useState(false);
+
+  const entries = SOURCE_KEYS.map((key) => ({ key, ...sources[key] }));
+  const notLive = entries.filter((e) => e.mode !== "live");
+
+  if (notLive.length === 0) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
+        <span aria-hidden="true">●</span>
+        <span className="font-semibold">Live data:</span>
+        <span className="text-emerald-700">
+          satellite, climate and terrain all came from real sources for this
+          run.
+        </span>
+      </div>
+    );
+  }
+
+  const allSimulated = notLive.length === entries.length;
+  const names = notLive.map((e) => SOURCE_LABELS[e.key].toLowerCase());
+  const listed =
+    names.length === 1
+      ? names[0]
+      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+  return (
+    <div className="rounded-lg border border-sky-200 bg-sky-50">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs text-sky-900"
+      >
+        <span aria-hidden="true">◐</span>
+        <span className="font-semibold">
+          {allSimulated ? "Simulated data:" : "Partly simulated data:"}
+        </span>
+        <span className="flex-1 text-sky-800">
+          {listed} {names.length === 1 ? "is" : "are"} not live. Numbers below
+          are illustrative, not measurements of this vineyard.
+        </span>
+        <span className="flex-shrink-0 font-semibold text-sky-700">
+          {open ? "Hide ▲" : "Why? ▼"}
+        </span>
+      </button>
+
+      {open && (
+        <div className="space-y-2 border-t border-sky-200 px-4 pb-3 pt-3">
+          {entries.map((e) => (
+            <div key={e.key} className="flex items-start gap-2 text-xs">
+              <span className="w-16 flex-shrink-0 font-semibold text-slate-600">
+                {SOURCE_LABELS[e.key]}
+              </span>
+              <span className="flex-shrink-0">{modePill(e.mode)}</span>
+              <span className="text-slate-600">{e.details}</span>
+            </div>
+          ))}
+          <p className="pt-1 text-[11px] text-slate-500">
+            Simulated values are deterministic: the same region and season
+            always produce the same numbers. See the README for how to enable
+            live sources.
+          </p>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function ProgressBar({
@@ -462,9 +550,9 @@ function StatusBanner({
     return (
       <div className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-6 py-2 text-[11px]">
         <span className="inline-block h-2 w-2 flex-shrink-0 rounded-full bg-red-500" />
-        <span className="font-semibold text-red-700">API unreachable</span>
+        <span className="font-semibold text-red-700">API unreachable:</span>
         <span className="text-red-500">
-          — backend at{" "}
+          backend at{" "}
           {process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000"} did
           not respond
         </span>
@@ -776,7 +864,7 @@ function OverviewView({
           Run an analysis to see your vineyard overview.
         </p>
         <p className="mt-2 text-sm text-slate-400">
-          Go to Analysis in the sidebar, pick a region, and click Run Analysis.
+          Go to Analysis in the sidebar, pick a region and click Run Analysis.
         </p>
       </div>
     );
@@ -802,7 +890,12 @@ function OverviewView({
 
   return (
     <div className="space-y-6">
-      {/* Season summary — large narrative */}
+      {/* Where the numbers came from, stated before the numbers themselves */}
+      {analysis.data_sources && (
+        <DataProvenanceBanner sources={analysis.data_sources} />
+      )}
+
+      {/* Season summary: large narrative */}
       <div className="card">
         <div className="card-body">
           <p className="text-lg leading-relaxed text-slate-800">
@@ -876,7 +969,7 @@ function OverviewView({
           <div className="card-header">
             <p className="card-title">Vine Health Over the Season</p>
             <span className="text-[10px] text-slate-400">
-              NDVI — canopy greenness index
+              NDVI: canopy greenness index
             </span>
           </div>
           <div className="card-body" style={{ minHeight: 160 }}>
@@ -1139,39 +1232,27 @@ function OverviewView({
                 <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Data Sources
                 </p>
-                <DataRow
-                  label="Satellite"
-                  value={
-                    <>
-                      {modePill(analysis.data_sources.satellite.mode)}{" "}
-                      <span className="ml-1 text-xs text-slate-400">
-                        {analysis.data_sources.satellite.provider}
-                      </span>
-                    </>
-                  }
-                />
-                <DataRow
-                  label="Climate"
-                  value={
-                    <>
-                      {modePill(analysis.data_sources.climate.mode)}{" "}
-                      <span className="ml-1 text-xs text-slate-400">
-                        {analysis.data_sources.climate.provider}
-                      </span>
-                    </>
-                  }
-                />
-                <DataRow
-                  label="Terrain"
-                  value={
-                    <>
-                      {modePill(analysis.data_sources.terrain.mode)}{" "}
-                      <span className="ml-1 text-xs text-slate-400">
-                        {analysis.data_sources.terrain.provider}
-                      </span>
-                    </>
-                  }
-                />
+                {SOURCE_KEYS.map((key) => {
+                  const s = analysis.data_sources![key];
+                  return (
+                    <div key={key}>
+                      <DataRow
+                        label={SOURCE_LABELS[key]}
+                        value={
+                          <>
+                            {modePill(s.mode)}{" "}
+                            <span className="ml-1 text-xs text-slate-400">
+                              {s.provider}
+                            </span>
+                          </>
+                        }
+                      />
+                      <p className="-mt-1 pb-1 text-[11px] leading-snug text-slate-400">
+                        {s.details}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -1597,7 +1678,7 @@ function AnalysisView({
             disabled={!!isRunning}
           >
             {isRunning
-              ? `⟳ Running — ${pct(analysisJob.progress)}`
+              ? `⟳ Running ${pct(analysisJob.progress)}`
               : "▶ Submit Analysis"}
           </button>
 
@@ -1629,7 +1710,7 @@ function AnalysisView({
             <div className="section-empty-icon">◈</div>
             <p className="section-empty-text">
               {isRunning
-                ? "Analysis running — results will appear here when complete."
+                ? "Analysis running. Results will appear here when complete."
                 : "Submit an analysis to see results."}
             </p>
           </div>
@@ -1692,12 +1773,12 @@ function AnalysisView({
                     [
                       "Phenolic Risk",
                       analysis.indicators.phenolic_maturity_risk,
-                      "Risk of uneven tannin and colour development. Driven by canopy stress (NDRE), heat stress days, and shadow stress.",
+                      "Risk of uneven tannin and colour development. Driven by canopy stress (NDRE), heat stress days and shadow stress.",
                     ],
                     [
                       "Disease Pressure",
                       analysis.indicators.disease_pressure_proxy,
-                      "Fungal disease risk driven by consecutive humid days (RH ≥ 70%), total precipitation, and canopy moisture (NDMI).",
+                      "Fungal disease risk driven by consecutive humid days (RH ≥ 70%), total precipitation and canopy moisture (NDMI).",
                     ],
                     [
                       "Style Drift",
@@ -1750,7 +1831,7 @@ function AnalysisView({
                 />
                 <DataRow
                   label="Rainy Days"
-                  value={(analysis.features.climate as any).rainy_days ?? "—"}
+                  value={(analysis.features.climate as any).rainy_days ?? "n/a"}
                 />
                 <DataRow
                   label="Heat Stress Days"
@@ -1759,7 +1840,7 @@ function AnalysisView({
                 <DataRow
                   label="Consec. Humid Days"
                   value={
-                    (analysis.features.climate as any).consec_humid_days ?? "—"
+                    (analysis.features.climate as any).consec_humid_days ?? "n/a"
                   }
                 />
                 <DataRow
@@ -2152,7 +2233,7 @@ function AgentView({
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="card">
         <div className="card-header">
-          <p className="card-title">AI Agent — Grounded to Current Analysis</p>
+          <p className="card-title">AI Agent: Grounded to Current Analysis</p>
           <span className="text-[10px] text-slate-400">
             {analysisResult.job.id}
           </span>
@@ -2380,15 +2461,15 @@ function DocsView() {
           Welcome to Ampelysis
         </h1>
         <p className="mt-2 max-w-2xl text-slate-600">
-          Ampelysis uses satellite images, weather data, and AI to help you
-          understand your vineyard better — when to harvest, whether disease is
-          likely, and how this season compares to past years. No technical
+          Ampelysis uses satellite images, weather data and AI to help you
+          understand your vineyard better: when to harvest, whether disease is
+          likely and how this season compares to past years. No technical
           expertise required.
         </p>
       </div>
 
       {/* What you can do */}
-      <DocSection icon="▶" title="Your First Analysis — Step by Step">
+      <DocSection icon="▶" title="Your First Analysis, Step by Step">
         <DocStep n={1} title="Find your vineyard on the map">
           Click <strong>Map &amp; Region</strong> in the sidebar. You can pick
           one of the preset vineyards (covering major wine regions worldwide),
@@ -2397,7 +2478,7 @@ function DocsView() {
         </DocStep>
         <DocStep n={2} title="Set the season dates">
           Go to <strong>Analysis</strong>. Choose your saved region and set the
-          time window you want to analyse — typically from the start of the
+          time window you want to analyse, typically from the start of the
           growing season (around April) to harvest (around September or
           October).
         </DocStep>
@@ -2408,8 +2489,8 @@ function DocsView() {
           watch the progress in the top bar.
         </DocStep>
         <DocStep n={4} title="Read your results">
-          Go to <strong>Overview</strong> to see everything at a glance — your
-          harvest timing, disease risk, wine style prediction, and a
+          Go to <strong>Overview</strong> to see everything at a glance, including your
+          harvest timing, disease risk, wine style prediction and a
           plain-English summary written by the AI. The traffic lights
           (green/amber/red) tell you at a glance what needs attention.
         </DocStep>
@@ -2422,7 +2503,7 @@ function DocsView() {
         <DocStep n={6} title="Revisit past analyses">
           Open <strong>History</strong> to see all your previous analysis runs.
           Click <em>Load</em> on any completed job to restore its full results
-          into the Analysis, Overview, Agent, and Inspector tabs.
+          into the Analysis, Overview, Agent and Inspector tabs.
         </DocStep>
       </DocSection>
 
@@ -2448,7 +2529,7 @@ function DocsView() {
             <p className="font-semibold text-slate-800">Disease Risk</p>
             <p className="text-slate-600">
               Based on how many consecutive humid days your vineyard has
-              experienced — this is the biggest driver of fungal disease (like
+              experienced. This is the biggest driver of fungal disease (like
               downy mildew and botrytis). High risk means you should consider a
               preventive spray.
             </p>
@@ -2458,13 +2539,13 @@ function DocsView() {
             <p className="text-slate-600">
               Hot weather breaks down the natural acids in grapes. If pressure
               is high, your wine may end up flat and lacking freshness. Cool
-              nights help preserve acidity — the system factors that in.
+              nights help preserve acidity, and the system factors that in.
             </p>
           </div>
           <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
             <p className="font-semibold text-slate-800">Wine Style</p>
             <p className="text-slate-600">
-              Is this season producing a leaner, more acidic wine — or a fuller,
+              Is this season producing a leaner, more acidic wine, or a fuller,
               riper one? This helps with early blending decisions and
               communicating vintage character to buyers.
             </p>
@@ -2475,7 +2556,7 @@ function DocsView() {
       {/* Satellite timeline */}
       <DocSection
         icon="◎"
-        title="Satellite Timeline — See Your Vineyard Change"
+        title="Satellite Timeline: See Your Vineyard Change"
       >
         <p>
           In the <strong>Map &amp; Region</strong> view, turn on the{" "}
@@ -2490,9 +2571,9 @@ function DocsView() {
               TC
             </span>
             <p className="text-slate-600">
-              <strong>True colour</strong> — shows the vineyard as your eyes
+              <strong>True colour</strong> shows the vineyard as your eyes
               would see it from space. Useful for spotting bare patches,
-              irrigation differences, or harvest progress.
+              irrigation differences or harvest progress.
             </p>
           </div>
           <div className="flex items-start gap-3">
@@ -2500,7 +2581,7 @@ function DocsView() {
               VG
             </span>
             <p className="text-slate-600">
-              <strong>Vegetation</strong> — a false-colour view where red/pink
+              <strong>Vegetation</strong> is a false-colour view where red/pink
               areas indicate healthy vegetation. Helps you see canopy density
               and stress that is not visible to the naked eye.
             </p>
@@ -2509,7 +2590,7 @@ function DocsView() {
       </DocSection>
 
       {/* Backtest */}
-      <DocSection icon="◷" title="Backtest — Compare This Season to Past Years">
+      <DocSection icon="◷" title="Backtest: Compare This Season to Past Years">
         <p>
           The <strong>Backtest</strong> view runs the same analysis for up to 5
           past seasons (e.g. 2020–2024) and shows them side by side. This helps
@@ -2524,13 +2605,13 @@ function DocsView() {
         </ul>
         <p>
           Each bar in the chart represents one season. The colour shows the wine
-          style (leaner, balanced, or riper) and the height shows data
+          style (leaner, balanced or riper) and the height shows data
           confidence.
         </p>
       </DocSection>
 
       {/* AI Agent */}
-      <DocSection icon="◉" title="Ask the AI — Your Vineyard Assistant">
+      <DocSection icon="◉" title="Ask the AI: Your Vineyard Assistant">
         <p>
           The <strong>AI Agent</strong> reads all the data from your most recent
           analysis and answers questions in plain English. It will tell you
@@ -2544,7 +2625,7 @@ function DocsView() {
             "How does this season compare to last year?",
             "What should I be doing in the vineyard right now?",
             "Summarise the key risks in three bullet points.",
-            "My buyer wants to know the vintage character — what should I tell them?",
+            "My buyer wants to know the vintage character. What should I tell them?",
           ].map((q) => (
             <div
               key={q}
@@ -2569,22 +2650,22 @@ function DocsView() {
               From the European Space Agency&apos;s Sentinel satellites,
               accessed through Google Earth Engine. These satellites photograph
               your vineyard every few days and measure how green, moist, and
-              stressed your vines are — even things you cannot see from the
+              stressed your vines are, even things you cannot see from the
               ground.
             </p>
           </div>
           <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
             <p className="font-semibold text-slate-800">Weather data</p>
             <p className="text-slate-600">
-              Historical and recent temperature, rainfall, and humidity from
-              Open-Meteo — a free, high-quality weather data service. This
-              drives the harvest timing, disease risk, and acidity calculations.
+              Historical and recent temperature, rainfall and humidity from
+              Open-Meteo, a free, high-quality weather data service. This
+              drives the harvest timing, disease risk and acidity calculations.
             </p>
           </div>
           <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
             <p className="font-semibold text-slate-800">Terrain</p>
             <p className="text-slate-600">
-              Elevation, slope, and sun exposure for your vineyard — from
+              Elevation, slope and sun exposure for your vineyard, from
               NASA&apos;s global elevation model. South-facing slopes get more
               sun, which affects ripening speed and disease pressure.
             </p>
@@ -2595,7 +2676,7 @@ function DocsView() {
           source is using real data (<span className="mode-live">LIVE</span>),
           estimated data (<span className="mode-fallback">FALLBACK</span>), or
           demo data (<span className="mode-simulated">SIMULATED</span>). The
-          system works in all three modes — simulated mode is perfect for
+          system works in all three modes, and simulated mode is perfect for
           learning the platform.
         </p>
       </DocSection>
@@ -2609,21 +2690,21 @@ function DocsView() {
         </p>
         <ul className="ml-4 list-disc space-y-1 text-slate-600">
           <li>
-            <strong>High (&gt;75%)</strong> — good satellite coverage, stable
+            <strong>High (&gt;75%)</strong> means good satellite coverage, stable
             weather data. Results are reliable.
           </li>
           <li>
-            <strong>Medium (45–75%)</strong> — some cloud cover or a small
+            <strong>Medium (45–75%)</strong> means some cloud cover or a small
             vineyard block. Treat results as directional.
           </li>
           <li>
-            <strong>Low (&lt;45%)</strong> — significant data gaps. Use results
+            <strong>Low (&lt;45%)</strong> means significant data gaps. Use results
             as a starting point, not a final answer.
           </li>
         </ul>
         <p className="mt-2">
           Always check the <strong>Caveats</strong> section below the dashboard
-          — it flags specific issues like &quot;cloudy satellite images&quot; or
+          It flags specific issues like &quot;cloudy satellite images&quot; or
           &quot;very small vineyard area&quot; that affected the score.
         </p>
       </DocSection>
@@ -2638,23 +2719,23 @@ function DocsView() {
             },
             {
               q: "How accurate is the harvest timing prediction?",
-              a: "It uses the same Growing Degree Day calculations that viticulturists have relied on for decades, enhanced with satellite vegetation data. It is directional — always confirm with field sampling (Brix, pH, sensory).",
+              a: "It uses the same Growing Degree Day calculations that viticulturists have relied on for decades, enhanced with satellite vegetation data. It is directional, so always confirm with field sampling (Brix, pH, sensory).",
             },
             {
               q: "Can I use this on my phone?",
-              a: "The dashboard is responsive but works best on a tablet or desktop. Drawing polygons on a small screen is tricky — we recommend using a computer for that step.",
+              a: "The dashboard is responsive but works best on a tablet or desktop. Drawing polygons on a small screen is tricky, so we recommend using a computer for that step.",
             },
             {
               q: "What does 'Disease Risk: High' actually mean?",
-              a: "It means your vineyard has experienced a long stretch of humid weather (7+ days above 70% relative humidity) — the conditions where fungal diseases like downy mildew and botrytis thrive. Consider consulting your agronomist about preventive treatment.",
+              a: "It means your vineyard has experienced a long stretch of humid weather (7+ days above 70% relative humidity), the conditions where fungal diseases like downy mildew and botrytis thrive. Consider consulting your agronomist about preventive treatment.",
             },
             {
               q: "Why does my confidence score change between runs?",
-              a: "It depends on satellite image quality. Cloud cover, shadows, and the time of year all affect how much useful data the satellite captured. A winter run will typically score lower than a mid-summer run.",
+              a: "It depends on satellite image quality. Cloud cover, shadows and the time of year all affect how much useful data the satellite captured. A winter run will typically score lower than a mid-summer run.",
             },
             {
               q: "Can I analyse a vineyard in any country?",
-              a: "Yes. Sentinel satellite data and Open-Meteo weather data are global. The preset regions cover major wine regions across Europe, the Americas, Australia, New Zealand, and South Africa — but you can draw a polygon anywhere. Southern Hemisphere vineyards work too — just adjust your season dates (October to March).",
+              a: "Yes. Sentinel satellite data and Open-Meteo weather data are global. The preset regions cover major wine regions across Europe, the Americas, Australia, New Zealand and South Africa, but you can draw a polygon anywhere. Southern Hemisphere vineyards work too. Just adjust your season dates (October to March).",
             },
           ].map(({ q, a }) => (
             <div
@@ -2672,9 +2753,9 @@ function DocsView() {
       <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800">
         <p className="font-semibold">Important note</p>
         <p className="mt-1">
-          Ampelysis is a decision-support tool — it helps you see trends and
+          Ampelysis is a decision-support tool. It helps you see trends and
           spot risks earlier. It does not replace walking your vineyard, tasting
-          your grapes, or talking to your agronomist. Always ground-truth the
+          your grapes or talking to your agronomist. Always ground-truth the
           results with field observations before making spray, harvest, or
           commercial decisions.
         </p>
@@ -2889,7 +2970,7 @@ function SetupView() {
         </h1>
         <p className="mt-2 text-white/70">
           Full-stack setup: Python pipeline + FastAPI backend + Next.js frontend
-          + local or cloud LLM. You can run everything on a laptop — no cloud
+          + local or cloud LLM. You can run everything on a laptop, with no cloud
           account required in simulated mode.
         </p>
       </div>
@@ -2912,7 +2993,7 @@ function SetupView() {
             ],
             [
               "Ollama (optional)",
-              "Run LLMs locally — no API key needed. Download from ollama.com",
+              "Run LLMs locally, no API key needed. Download from ollama.com",
             ],
             [
               "Google Earth Engine account (optional)",
@@ -2933,7 +3014,7 @@ function SetupView() {
       </SetupSection>
 
       {/* Clone */}
-      <SetupSection icon="◧" title="1 — Clone the Repository">
+      <SetupSection icon="◧" title="1. Clone the Repository">
         <SetupStep
           n={1}
           title="Clone and enter the project"
@@ -2945,7 +3026,7 @@ cd ampelysis`}
       </SetupSection>
 
       {/* Pipeline */}
-      <SetupSection icon="◈" title="2 — Python Pipeline & API">
+      <SetupSection icon="◈" title="2. Python Pipeline & API">
         <SetupStep
           n={1}
           title="Create a virtual environment and install dependencies"
@@ -2960,7 +3041,7 @@ pip install -e "pipeline[dev]" -e "services/api[dev]"`}
           n={2}
           title="Configure environment variables"
           code={`cd services/api
-# Edit .env — set LLM_PROVIDER, OPENAI_API_KEY, GEE credentials, etc.`}
+# Edit .env: set LLM_PROVIDER, OPENAI_API_KEY, GEE credentials, etc.`}
         >
           The defaults work out-of-the-box in <strong>simulated mode</strong>{" "}
           with no API keys.
@@ -2977,7 +3058,7 @@ uvicorn app.main:app --reload --port 8000`}
           <code className="rounded bg-slate-100 px-1 text-[12px]">
             source .env
           </code>{" "}
-          step is required — the server reads environment variables, not the
+          step is required because the server reads environment variables, not the
           .env file directly. Open{" "}
           <code className="rounded bg-slate-100 px-1 text-[12px]">
             http://localhost:8000/docs
@@ -2994,19 +3075,19 @@ uvicorn app.main:app --reload --port 8000`}
           no external credentials are configured, satellite data will be
           simulated. After changing{" "}
           <code className="rounded bg-slate-100 px-1 text-[12px]">.env</code>,
-          you must stop the server, re-source, and restart.
+          you must stop the server, re-source and restart.
         </SetupStep>
       </SetupSection>
 
       {/* Frontend */}
-      <SetupSection icon="⬡" title="3 — Frontend (this app)">
+      <SetupSection icon="⬡" title="3. Frontend (this app)">
         <SetupStep
           n={1}
           title="Install dependencies"
           code={`cd web
 yarn install        # or: npm install`}
         >
-          Installs Next.js, MapLibre GL, deck.gl, Tailwind, and testing
+          Installs Next.js, MapLibre GL, deck.gl, Tailwind and testing
           dependencies.
         </SetupStep>
 
@@ -3033,7 +3114,7 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`}
           <code className="rounded bg-slate-100 px-1 text-[12px]">
             http://localhost:3000
           </code>
-          . Hot-reload is enabled — changes to{" "}
+          . Hot-reload is enabled, so changes to{" "}
           <code className="rounded bg-slate-100 px-1 text-[12px]">
             page.tsx
           </code>{" "}
@@ -3046,11 +3127,11 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`}
       </SetupSection>
 
       {/* LLM */}
-      <SetupSection icon="◉" title="4 — LLM Setup">
+      <SetupSection icon="◉" title="4. LLM Setup">
         <div className="space-y-4">
           <div>
             <p className="mb-2 font-semibold text-slate-800">
-              Option A — Ollama (local, free, no internet required)
+              Option A: Ollama (local, free, no internet required)
             </p>
             <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-950 px-4 py-3 text-xs text-slate-300 whitespace-pre">{`# Install Ollama from https://ollama.com, then:
 ollama pull qwen2.5:7b-instruct   # default model (~6 GB)
@@ -3078,7 +3159,7 @@ ollama serve                       # starts on http://localhost:11434`}</pre>
 
           <div>
             <p className="mb-2 font-semibold text-slate-800">
-              Option B — OpenAI API
+              Option B: OpenAI API
             </p>
             <pre className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-950 px-4 py-3 text-xs text-slate-300 whitespace-pre">{`# In services/api/.env:
 LLM_PROVIDER=openai
@@ -3095,7 +3176,7 @@ OPENAI_MODEL=gpt-4o-mini`}</pre>
       {/* GEE */}
       <SetupSection
         icon="◷"
-        title="5 — Google Earth Engine (live satellite data)"
+        title="5. Google Earth Engine (live satellite data)"
       >
         <SetupStep
           n={1}
@@ -3127,14 +3208,14 @@ LIVE_DATA_MODE=auto`}
       </SetupSection>
 
       {/* Run tests */}
-      <SetupSection icon="◫" title="6 — Run the Test Suites">
+      <SetupSection icon="◫" title="6. Run the Test Suites">
         <SetupStep
           n={1}
           title="Python tests (pytest)"
           code={`cd pipeline
 pytest -q`}
         >
-          Covers rules engine, providers, models, and API routes. All tests pass
+          Covers rules engine, providers, models and API routes. All tests pass
           with no external credentials.
         </SetupStep>
 
@@ -3166,7 +3247,7 @@ yarn test`}
             [
               "OPENAI_API_KEY",
               "Backend",
-              "OpenAI API key — only needed if LLM_PROVIDER is auto or openai",
+              "OpenAI API key, only needed if LLM_PROVIDER is auto or openai",
             ],
             [
               "LOCAL_LLM_MODEL",
@@ -3220,7 +3301,7 @@ yarn test`}
             },
             {
               q: "Satellite mode shows SIMULATED after setting GEE credentials",
-              a: "Confirm GEE_PROJECT, GEE_SERVICE_ACCOUNT, and GEE_SERVICE_ACCOUNT_KEY_PATH are set in services/api/.env. Stop the server, re-source the .env, and restart. Check the API logs for the exact GEE error.",
+              a: "Confirm GEE_PROJECT, GEE_SERVICE_ACCOUNT and GEE_SERVICE_ACCOUNT_KEY_PATH are set in services/api/.env. Stop the server, re-source the .env and restart. Check the API logs for the exact GEE error.",
             },
             {
               q: "Map shows a blank tile or fails to load",
@@ -3228,7 +3309,7 @@ yarn test`}
             },
             {
               q: ".env changes not taking effect",
-              a: "The server does not auto-reload .env. Stop the server, re-source (set -a && source .env && set +a), and restart uvicorn.",
+              a: "The server does not auto-reload .env. Stop the server, re-source (set -a && source .env && set +a) and restart uvicorn.",
             },
             {
               q: "Analysis job stays at queued indefinitely",
@@ -3264,7 +3345,7 @@ const GLOSSARY_TERMS = [
     science:
       "Normalized Difference Vegetation Index. Computed from near-infrared (B8) and red (B4) Sentinel-2 bands: (B8−B4)/(B8+B4). Chlorophyll absorbs red light and reflects NIR strongly when healthy.",
     watch:
-      "Values dropping mid-season can indicate drought stress, disease, or pest pressure.",
+      "Values dropping mid-season can indicate drought stress, disease or pest pressure.",
   },
   {
     id: "ndre",
@@ -3272,12 +3353,12 @@ const GLOSSARY_TERMS = [
     abbr: "NDRE",
     category: "Satellite",
     plain:
-      "An early-warning signal for vine stress — catches problems before NDVI shows them.",
+      "An early-warning signal for vine stress. Catches problems before NDVI shows them.",
     range: "0.1–0.6. High stress typically shows values below 0.25.",
     science:
       "Normalized Difference Red Edge. Uses red-edge band (B5, 705nm) and red (B4): (B5−B4)/(B5+B4). Red-edge reflectance is more sensitive to chlorophyll changes than standard NIR.",
     watch:
-      "Drops in NDRE before NDVI indicate early canopy stress — often 2–4 weeks earlier than visible symptoms.",
+      "Drops in NDRE before NDVI indicate early canopy stress, often 2–4 weeks earlier than visible symptoms.",
   },
   {
     id: "ndmi",
@@ -3316,7 +3397,7 @@ const GLOSSARY_TERMS = [
     range:
       "8–12°C is ideal for most varieties. Below 6°C reduces aromatic complexity.",
     science:
-      "Diurnal Temperature Range — mean daily (Tmax − Tmin). Cool nights slow malic acid degradation and promote anthocyanin synthesis. Used in the acidity pressure model with a relief weight of 0.20.",
+      "Diurnal Temperature Range: mean daily (Tmax − Tmin). Cool nights slow malic acid degradation and promote anthocyanin synthesis. Used in the acidity pressure model with a relief weight of 0.20.",
     watch: "Low DTR during ripening is a red flag for flat, low-acid wines.",
   },
   {
@@ -3342,7 +3423,7 @@ const GLOSSARY_TERMS = [
       "Number of days the temperature exceeded 35°C. Extreme heat can burn berries and stall ripening.",
     range: "0–5 days: manageable. 10+ days: significant quality impact likely.",
     science:
-      "Count of days with maximum temperature ≥ 35°C. Above this threshold, photosynthesis shuts down, sugar accumulation stalls, and berry desiccation risk increases. Used as a phenolic maturity risk factor.",
+      "Count of days with maximum temperature ≥ 35°C. Above this threshold, photosynthesis shuts down, sugar accumulation stalls and berry desiccation risk increases. Used as a phenolic maturity risk factor.",
     watch:
       "Back-to-back heat stress days around veraison are particularly damaging to colour and aroma.",
   },
@@ -3355,7 +3436,7 @@ const GLOSSARY_TERMS = [
       "How much of your vineyard is shaded by terrain or canopy. Too much shade slows ripening.",
     range: "0 (no shade) → 1 (heavily shaded). Above 0.4 is a concern.",
     science:
-      "Composite index derived from dark pixel ratio, slope, aspect southness, and temperature deviation. South-facing slopes with high dark pixel ratios receive less direct radiation, reducing canopy photosynthetic capacity.",
+      "Composite index derived from dark pixel ratio, slope, aspect southness and temperature deviation. South-facing slopes with high dark pixel ratios receive less direct radiation, reducing canopy photosynthetic capacity.",
     watch:
       "High shadow stress on north-facing blocks during a cool year may require earlier canopy management.",
   },
@@ -3369,7 +3450,7 @@ const GLOSSARY_TERMS = [
     range:
       "Low pressure = good acidity. High pressure = flat, low-acid wine likely.",
     science:
-      "Modelled from heat accumulation (driving malic acid degradation), heat stress days, and diurnal temperature range (cool nights slow acid loss). Score = heat term + heat_stress_days factor − DTR relief (weight 0.20).",
+      "Modelled from heat accumulation (driving malic acid degradation), heat stress days and diurnal temperature range (cool nights slow acid loss). Score = heat term + heat_stress_days factor − DTR relief (weight 0.20).",
     watch:
       "High acidity pressure in a hot year means harvesting a few days earlier can preserve freshness.",
   },
@@ -3385,7 +3466,7 @@ const GLOSSARY_TERMS = [
     science:
       "Weighted sum: NDRE stress signal (0.40 weight) + heat stress days (0.35) + shadow stress (0.25). NDRE is preferred over NDVI here because it detects subtle chloroplast degradation in skins and seeds earlier.",
     watch:
-      "High phenolic risk suggests physiological ripeness (tannin) is lagging behind sugar ripeness — extend hang time cautiously.",
+      "High phenolic risk suggests physiological ripeness (tannin) is lagging behind sugar ripeness, so extend hang time cautiously.",
   },
   {
     id: "style",
@@ -3422,7 +3503,7 @@ const GLOSSARY_TERMS = [
     range:
       "0.2 (poor) → 0.9 (excellent). Below 0.5 treat results with caution.",
     science:
-      "Starts at 0.9 and is penalised for: cloud/shadow contamination (dark pixel ratio > 0.23), small polygon <2 ha, steep terrain >18°, >30 heat stress days, or extended humid window ≥10 days.",
+      "Starts at 0.9 and is penalised for: cloud/shadow contamination (dark pixel ratio > 0.23), small polygon <2 ha, steep terrain >18°, >30 heat stress days or extended humid window ≥10 days.",
     watch:
       "Low scores often occur in cloudy spring periods. Try shifting your season window to avoid peak cloud months.",
   },
@@ -3526,7 +3607,7 @@ function GlossaryView() {
                   </span>
                 </div>
                 <div className="card-body space-y-3">
-                  {/* Plain English definition — always visible */}
+                  {/* Plain English definition, always visible */}
                   <p className="text-sm leading-relaxed text-slate-700">
                     {term.plain}
                   </p>
@@ -3718,7 +3799,7 @@ export default function HomePage() {
       {
         role: "assistant",
         content:
-          "Agent is ready. Ask about confidence, zones, disease risk, climate signals, or management actions.",
+          "Agent is ready. Ask about confidence, zones, disease risk, climate signals or management actions.",
       },
     ]);
     getAnalysisTimeline(analysisResult.job.id)

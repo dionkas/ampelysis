@@ -14,11 +14,11 @@ const TRANSLATIONS: Record<string, Record<string, string>> = {
   ripening_pace_shift: {
     increase: "Ripening faster than usual",
     decrease: "Ripening slower than normal",
-    stable:   "On track — normal pace",
+    stable:   "On track, normal pace",
   },
   acidity_pressure: {
-    high:     "Low acidity expected — harvest earlier",
-    moderate: "Moderate acidity — watch temperature swings",
+    high:     "Low acidity expected, harvest earlier",
+    moderate: "Moderate acidity, watch temperature swings",
     low:      "Good acidity retention",
   },
   phenolic_maturity_risk: {
@@ -27,14 +27,14 @@ const TRANSLATIONS: Record<string, Record<string, string>> = {
     low:      "Good phenolic maturity expected",
   },
   disease_pressure_proxy: {
-    high:     "High fungal risk — act now",
-    moderate: "Moderate disease risk — monitor closely",
+    high:     "High fungal risk, act now",
+    moderate: "Moderate disease risk, monitor closely",
     low:      "Low disease pressure",
   },
   style_drift_direction: {
     riper:    "Fuller, warmer vintage character",
     leaner:   "Leaner, higher-acid vintage",
-    balanced: "Balanced vintage — typical character",
+    balanced: "Balanced vintage, typical character",
   },
 };
 

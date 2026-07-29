@@ -44,6 +44,20 @@ export interface BacktestJobStatus extends JobStatus {
   baseline_season: number;
 }
 
+/** How a single provider resolved for one run. Mirrors DataSourceStatus in models.py. */
+export type SourceMode = "live" | "fallback" | "simulated";
+
+export interface DataSourceStatus {
+  provider: string;
+  mode: SourceMode;
+  /** Human-readable reason. For non-live modes this says what to fix. */
+  details: string;
+}
+
+export type SourceKey = "satellite" | "climate" | "terrain";
+
+export type DataSources = Record<SourceKey, DataSourceStatus>;
+
 export interface AnalysisResultEnvelope {
   job: JobStatus;
   result: {
@@ -75,23 +89,7 @@ export interface AnalysisResultEnvelope {
       score: number;
       caveats: string[];
     };
-    data_sources?: {
-      satellite: {
-        provider: string;
-        mode: "live" | "fallback" | "simulated";
-        details: string;
-      };
-      climate: {
-        provider: string;
-        mode: "live" | "fallback" | "simulated";
-        details: string;
-      };
-      terrain: {
-        provider: string;
-        mode: "live" | "fallback" | "simulated";
-        details: string;
-      };
-    };
+    data_sources?: DataSources;
     advisory_disclaimer: string;
     vineyard_zones?: Array<{
       id: string;

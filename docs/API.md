@@ -4,13 +4,13 @@ Base URL: `http://localhost:8000`
 
 ## Quick Run
 
-1. Start API:
+1. Start API (from the repo root):
 
 ```bash
-cd /Users/dionysiskastellanis/Workspace/side-projects/satellite-image-analysis
 source .venv/bin/activate
 cd services/api
-cp .env.example .env
+cp .env.example .env            # first run only
+set -a && source .env && set +a # the server does not read .env by itself
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -83,7 +83,7 @@ Result payload includes:
 - `features`: aggregated satellite/climate/terrain metrics
 - `data_sources`: provenance per data source (`live`, `fallback`, `simulated`)
 - `vineyard_zones`: inferred sub-polygons with `classification`, `vineyard_likelihood`, `source` (`llm` or `rules_fallback`)
-- `indicators`, `forecast_profile`, `confidence`, and `caveats`
+- `indicators`, `forecast_profile`, `confidence` and `caveats`
 
 ### `POST /api/v1/analysis-jobs/{job_id}/agent-chat`
 Grounded chat against one completed analysis run.

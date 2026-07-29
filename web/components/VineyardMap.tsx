@@ -99,7 +99,7 @@ const GIBS_SOURCE_ID = "gibs-timeline";
 const GIBS_LAYER_ID  = "gibs-timeline";
 
 function gibsTileUrl(date: string, mode: TimelineMode): string {
-  // NASA GIBS WMTS — free, no API key, daily coverage
+  // NASA GIBS WMTS: free, no API key, daily coverage
   const layer =
     mode === "vegetation"
       ? "MODIS_Terra_CorrectedReflectance_Bands721"   // false-colour: vegetation shows red
